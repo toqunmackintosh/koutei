@@ -260,6 +260,11 @@
   @media (max-width: 700px) { #help .hgrid { grid-template-columns:1fr; } }
 
   /* ---------- 確認ダイアログ ---------- */
+  #dropZone { display:none; position:fixed; inset:0; z-index:970; background:rgba(31,122,77,.18); padding:18px; pointer-events:none; }
+  #dropZone.on { display:flex; }
+  #dropZone > div { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px;
+                    border:3px dashed #1f7a4d; border-radius:16px; background:rgba(255,255,255,.72); color:#1f7a4d; }
+  #dropZone b { font-size:22px; } #dropZone span { font-size:13px; color:#39424f; }
   #modal { display:none; position:fixed; inset:0; z-index:950; background:rgba(20,24,31,.45);
            align-items:center; justify-content:center; padding:16px; }
   #modal.on { display:flex; }
@@ -327,7 +332,7 @@
 
   /* ---------- print ---------- */
   @media print {
-    #toolbar, #insp, #hint, #restoreBar, #updateBar, #busy, #modal, #help, #bkup { display:none !important; }
+    #toolbar, #insp, #hint, #restoreBar, #updateBar, #busy, #modal, #dropZone, #help, #bkup { display:none !important; }
     body.imgprint > * { display:none !important; }
     body.imgprint #printImgs { display:block !important; }
     #printImgs img { width:100%; display:block; }
@@ -550,6 +555,8 @@
      <b>自動バックアップ</b><span>3分ごとに自動で控えを取り、最大12件ためます。「ファイル」→「バックアップ履歴」から、戻したい時点を選べます。</span></div>
     <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="40" rx="3"/><path class="g" d="M4 24h202"/><text class="t" x="105" y="40">工事工程表</text><text class="t" x="176" y="62" style="font-size:8px">261020</text></svg>
      <b>右下に年月日</b><span>表の枠の外・右下に、作った日が6桁（年月日）で小さく入ります。印刷・PDF・画像すべてに入るので、どれが最新か分かります。</span></div>
+    <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="58" rx="3"/><rect class="sel" x="92" y="18" width="104" height="42" rx="5"/><rect class="pop" x="18" y="24" width="42" height="30" rx="4"/><text class="t2" x="39" y="43">.json</text><path class="acc" d="M66 39h44M103 33l7 6-7 6"/><text class="t" x="152" y="43">工程表の画面</text></svg>
+     <b>ドラッグで読み込み</b><span>保存した編集用データ（.json）を画面にドラッグすると開きます。作成中の表があるときは、置き換える前に確認が出ます。</span></div>
    </div>
 
    <h3>iPad・iPhoneの操作</h3>
@@ -593,6 +600,8 @@
   <div class="hbody" id="bkList"></div>
  </div>
 </div>
+
+<div id="dropZone"><div><b>ここにドロップして読み込み</b><span>工程表の編集用データ（.json）</span></div></div>
 
 <div id="modal">
   <div class="mbox">
@@ -1796,9 +1805,12 @@ function bkPush(manual) {
   if (!manual && snap === BK_LAST) return false;          // 変化がなければためない
   if (!manual && S.bars.length === 0 && !S.meta.project) return false;
   BK_LAST = snap;
+  return bkAdd({ t: Date.now(), name: S.meta.project || "", bars: S.bars.length, rows: S.rows.length,
+                 days: S.days, manual: !!manual, s: snap });
+}
+function bkAdd(e) {
   const a = bkRead();
-  a.push({ t: Date.now(), name: S.meta.project || "", bars: S.bars.length, rows: S.rows.length,
-           days: S.days, manual: !!manual, s: snap });
+  a.push(e);
   while (a.length > BK_MAX) a.shift();
   let bytes = 0; a.forEach(x => bytes += (x.s || "").length);
   while (a.length > 3 && bytes > BK_BYTES) bytes -= (a.shift().s || "").length;
@@ -1970,12 +1982,13 @@ function fitCols(P, d1, d2, r1, r2) {
   const A = (P.mm[0] - 12) / (P.mm[1] - 12);          // 紙の（余白を除いた）縦横比
   const days = d2 - d1 + 1;
   let nw = BASE.NAMEW, cw = BASE.COLW;
-  for (let k = 0; k < 5; k++) {                       // 何度か測り直して紙幅に寄せる
+  for (let k = 0; k < 8; k++) {                       // 何度か測り直して紙幅に寄せる
     const s = cvSize(d1, d2, cw, nw, r1, r2);
     const gap = s.h * A - s.w;
     if (gap <= 2) break;
-    const addN = Math.min(gap * 0.22, Math.max(0, 250 - nw));
-    const ncw  = Math.min(150, cw + (gap - addN) / days);
+    /* 工期が短いときはマスを大きく広げて紙の幅いっぱいまで使う */
+    const addN = Math.min(gap * 0.22, Math.max(0, 260 - nw));
+    const ncw  = Math.min(600, cw + (gap - addN) / days);
     if (addN < 0.2 && ncw - cw < 0.2) break;
     nw += addN; cw = ncw;
   }
@@ -2294,134 +2307,326 @@ function zipStore(files) {
 }
 
 function buildXlsx() {
-  const X  = t => String(t == null ? "" : t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const X   = t => String(t == null ? "" : t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
   const enc = new TextEncoder();
   const geo = computeGeo();
-  const D = S.days;
+  const D   = S.days;
   const colLetter = n => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = (n - m - 1) / 26; } return s; };
   const cellRef = (r, c) => colLetter(c) + r;
-  const dayCol = i => 1 + i;                 // A列＝工種名、B列＝1日目
+  const dayCol  = i => 1 + i;                  // A列＝工種名、B列＝1日目
+  /* 工期が短いときはマスを広げて用紙いっぱいに使う（PDF・印刷と同じ考え方）。
+     エクセルは1シート＝1枚なので、分割する用紙を選んでいるときは横1枚として扱う */
+  const PK   = ({ a3:"a3", a4:"a4", b4:"b4" })[S.paper] || "a3";
+  const PSZ  = ({ a3:8, a4:9, b4:12 })[PK];
+  const FIT  = fitCols(PAPERS[PK], 1, D, 0, S.rows.length - 1);
+  const CWPX = FIT.colW, NWPX = FIT.nameW;     // 1マス・工種名の幅（px）
+  const sx   = CWPX / BASE.COLW;               // 注記など基準幅で持っている値の倍率
+  const EMU  = px => Math.max(0, Math.round(px * 9525));
+  const PT   = px => Math.round(px * 75) / 100;
+  const hex6 = (c, d) => { let h = String(c || d || "#000000").replace("#", "").toUpperCase();
+    if (h.length === 3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+    return (h.length === 6) ? h : "000000"; };
 
-  /* --- 書式（塗り色ごとに1つ作る） --- */
-  const fills = ["none", "gray125"];         // 0,1 は仕様上の予約
-  const fillIdx = hex => {
-    if (!hex) return 0;
-    const h = hex.replace("#", "").toUpperCase();
-    const k = "FF" + h;
-    let i = fills.indexOf(k);
-    if (i < 0) { fills.push(k); i = fills.length - 1; }
-    return i;
-  };
-  const xfs = [];                            // {fill, font, border, align, wrap}
-  const xfIdx = o => {
-    const key = JSON.stringify(o);
-    let i = xfs.findIndex(x => JSON.stringify(x) === key);
-    if (i < 0) { xfs.push(o); i = xfs.length - 1; }
-    return i;
-  };
-  const ST = {
-    plain : xfIdx({ f:0, fo:0, b:1, a:"center" }),
-    head  : xfIdx({ f:0, fo:1, b:1, a:"center" }),
-    title : xfIdx({ f:0, fo:2, b:0, a:"left" }),
-    meta  : xfIdx({ f:0, fo:0, b:0, a:"left" }),
-    name  : xfIdx({ f:0, fo:0, b:1, a:"center" }),
-    sun   : xfIdx({ f:0, fo:3, b:1, a:"center" }),
-    sat   : xfIdx({ f:0, fo:4, b:1, a:"center" }),
-    label : xfIdx({ f:0, fo:0, b:0, a:"left" }),
-    proj  : xfIdx({ f:0, fo:5, b:0, a:"left" }),
-    ttl   : xfIdx({ f:0, fo:6, b:0, a:"left" })
-  };
-  const filled = (hex, base) => xfIdx(Object.assign({}, xfs[base === undefined ? ST.plain : base], { f: fillIdx(hex) }));
+  /* ========== 書式（色・フォント・罫線・セル書式） ========== */
+  const fills = ["none", "gray125"];
+  const fillIdx = hex => { if (!hex) return 0;
+    const k = "FF" + hex6(hex); let i = fills.indexOf(k);
+    if (i < 0) { fills.push(k); i = fills.length - 1; } return i; };
+  /* fonts[0]＝標準スタイルのフォント。列幅(文字数)の基準になるので Calibri 11 で固定し、
+     画面と同じ px 幅になるようにする（基準桁幅 7px） */
+  const fonts = [{ sz:11, nm:"Calibri", fam:2 }];
+  const fontIdx = o => { const k = JSON.stringify(o); let i = fonts.findIndex(x => JSON.stringify(x) === k);
+    if (i < 0) { fonts.push(o); i = fonts.length - 1; } return i; };
+  const borders = [{}];
+  const bordIdx = o => { const k = JSON.stringify(o); let i = borders.findIndex(x => JSON.stringify(x) === k);
+    if (i < 0) { borders.push(o); i = borders.length - 1; } return i; };
+  const xfs = [];
+  const xfIdx = o => { const k = JSON.stringify(o); let i = xfs.findIndex(x => JSON.stringify(x) === k);
+    if (i < 0) { xfs.push(o); i = xfs.length - 1; } return i; };
 
-  /* --- 各日の列の色 --- */
+  const FT = {
+    day  : fontIdx({ sz:7,  b:1 }),
+    sun  : fontIdx({ sz:7,  b:1, c:"FFE60012" }),
+    sat  : fontIdx({ sz:7,  b:1, c:"FF1560C9" }),
+    mon  : fontIdx({ sz:7.5,b:1 }),
+    name : fontIdx({ sz:8.5 }),
+    meta : fontIdx({ sz:7.5 }),
+    ttl  : fontIdx({ sz:8.5,b:1, c:"FF333333" }),
+    proj : fontIdx({ sz:13, b:1 }),
+    co   : fontIdx({ sz:9.5,b:1 }),
+    remh : fontIdx({ sz:7.5,b:1 }),
+    rem  : fontIdx({ sz:7.5 }),
+    stmp : fontIdx({ sz:6.5,c:"FF8A8F96" })
+  };
+  /* 罫線：t＝黒の細線、h＝薄いグレーの極細線 */
+  const BD = (l, r, t, b) => bordIdx({ l:l||"", r:r||"", t:t||"", b:b||"" });
+  const ST = (fo, bd, fl, al, wr) => xfIdx({ fo:fo||0, bd:bd||0, fl:fl||0, al:al||"center", wr:wr?1:0 });
+
+  const S_TTL  = ST(FT.ttl,  0, 0, "left");
+  const S_PROJ = ST(FT.proj, 0, 0, "left");
+  const S_META = ST(FT.meta, 0, 0, "left");
+  const S_CO   = ST(FT.co,   0, 0, "right");
+  const S_COA  = ST(FT.meta, 0, 0, "right");
+  const S_REMH = ST(FT.remh, 0, 0, "left");
+  const S_REM  = ST(FT.rem,  0, 0, "left");
+  const S_STMP = ST(FT.stmp, 0, 0, "right");
+
+  /* 各日の列の塗り */
   const colFill = {};
   for (let i = 1; i <= D; i++) { const ci = colInfo(i); colFill[i] = (ci.fill && FILLS[ci.fill]) ? FILLS[ci.fill] : ""; }
 
-  /* --- 行を組み立てる --- */
-  const rows = [];   // {r, cells:[{c, v, s, str}], h}
-  const put = (r, c, v, s, isStr) => {
-    let row = rows.find(x => x.r === r);
-    if (!row) { row = { r, cells: [] }; rows.push(row); }
-    row.cells.push({ c, v, s, str: isStr });
-  };
-  const setH = (r, h) => { let row = rows.find(x => x.r === r); if (!row) { row = { r, cells: [] }; rows.push(row); } row.h = h; };
-
-  put(1, 1, "工事工程表", ST.ttl, true);
-  put(1, 3, S.meta.project || "", ST.proj, true);
-  put(1, dayCol(Math.max(1, Math.floor(D * 0.45))), "工期：" + (S.meta.term1 || "") + " " + (S.meta.term2 || ""), ST.meta, true);
-  put(1, dayCol(Math.max(1, Math.floor(D * 0.80))), S.meta.co || "", ST.meta, true);
-  put(2, 1, "住所：", ST.meta, true);
-  put(2, 3, S.meta.addr || "", ST.meta, true);
-  put(2, dayCol(Math.max(1, Math.floor(D * 0.45))), "監理：" + (S.meta.kanri || "") + "　tel：" + (S.meta.tel || ""), ST.meta, true);
-
-  const R_MON = 4, R_NUM = 5, R_DAY = 6, R_WK = 7, R_TOP = 8;
-  const useNum = showNum();
+  /* ========== セルを置く ========== */
+  const rows = [];
+  const rowOf = r => { let x = rows.find(v => v.r === r); if (!x) { x = { r, cells: [] }; rows.push(x); } return x; };
+  const put  = (r, c, v, s, isStr) => rowOf(r).cells.push({ c, v, s, str: isStr !== false });
+  const setH = (r, hpx) => { rowOf(r).h = PT(hpx); };
   const merges = [];
+  const mg = (r1, c1, r2, c2) => merges.push(cellRef(r1, c1) + ":" + cellRef(r2, c2));
+
+  /* ---- 見出し（表の上） ---- */
+  const cAt = f => dayCol(Math.max(1, Math.min(D, Math.round(D * f))));
+  const nCol = dayCol(D);
+  put(1, 1, "工事工程表", S_TTL);
+  put(2, 1, "住所：" + (S.meta.addr || ""), S_META);
+  if (nCol >= 10) {
+    /* 通常：見出しを横に散らして置く */
+    const cT = Math.max(5, cAt(0.42));
+    const cK = Math.max(cT + 2, cAt(0.63));
+    const cC = Math.min(nCol, Math.max(cK + 2, Math.min(nCol - 7, cAt(0.80))));
+    put(1, 3, S.meta.project || "", S_PROJ);
+    put(1, cT, "工期：　" + (S.meta.term1 || ""), S_META);
+    put(1, cK, "監理：　" + (S.meta.kanri || ""), S_META);
+    put(1, cC, S.meta.co || "", S_CO);      if (cC < nCol) mg(1, cC, 1, nCol);
+    put(2, cT, "　　　　" + (S.meta.term2 || ""), S_META);
+    put(2, cK, "tel　：　" + (S.meta.tel || ""), S_META);
+    put(2, cC, S.meta.coAddr || "", S_COA);  if (cC < nCol) mg(2, cC, 2, nCol);
+  } else {
+    /* 工期が短く列が少ないとき：1マスが広いので2〜3か所にまとめる */
+    const term = [S.meta.term1, S.meta.term2].filter(Boolean).join("　〜　");
+    let line = (term ? "工期：　" + term : "");
+    if (S.meta.kanri) line += (line ? "　　" : "") + "監理：　" + S.meta.kanri;
+    if (S.meta.tel)   line += (line ? "　　" : "") + "tel：　" + S.meta.tel;
+    const wide = (nCol >= 4);
+    if (!wide && S.meta.co) line += (line ? "　　" : "") + S.meta.co;
+    put(1, 2, S.meta.project || "", S_PROJ);
+    put(2, 2, line, S_META);
+    if (wide) { put(1, nCol, S.meta.co || "", S_CO); put(2, nCol, S.meta.coAddr || "", S_COA); }
+  }
+  setH(1, 26); setH(2, 20); setH(3, 8);
+
+  /* ---- 日付の見出し ---- */
+  const useNum = showNum();
+  const R_MON = 4;
+  const R_NUM = 5;
+  const R_DAY = useNum ? 6 : 5;
+  const R_WK  = R_DAY + 1;
+  const R_TOP = R_WK + 1;
+
+  const headCell = (i, row, isLast) => {
+    const l = (i === 1) ? "t" : "h", r = (i === D) ? "t" : "h";
+    return { l, r, t: (row === R_MON) ? "t" : "h", b: isLast ? "t" : "h" };
+  };
+  put(R_MON, 1, "", ST(FT.mon, BD("t", "t", "t", "h")));
   if (S.startDate) {
     let i = 1;
     while (i <= D) {
       const d = dateOfDay(i); let j = i;
       while (j + 1 <= D && dateOfDay(j + 1).getMonth() === d.getMonth()) j++;
-      put(R_MON, dayCol(i), (d.getMonth() + 1) + "月", ST.head, true);
-      if (j > i) merges.push(cellRef(R_MON, dayCol(i)) + ":" + cellRef(R_MON, dayCol(j)));
+      for (let k = i; k <= j; k++) {
+        const bo = headCell(k, R_MON, false);
+        put(R_MON, dayCol(k), k === i ? ((d.getMonth() + 1) + "月") : "", ST(FT.mon, BD(bo.l, bo.r, bo.t, bo.b)));
+      }
+      if (j > i) mg(R_MON, dayCol(i), R_MON, dayCol(j));
       i = j + 1;
     }
+  } else {
+    for (let k = 1; k <= D; k++) { const bo = headCell(k, R_MON, false);
+      put(R_MON, dayCol(k), "", ST(FT.mon, BD(bo.l, bo.r, bo.t, bo.b))); }
   }
-  if (useNum) put(R_NUM, 1, "工事内容　日程", ST.head, true);
-  else put(R_DAY, 1, "工事内容　日程", ST.head, true);
-  for (let i = 1; i <= D; i++) {
-    const base = colFill[i] ? filled(colFill[i], ST.head) : ST.head;
-    if (useNum) { const n = dayNo(i); if (n === "") put(R_NUM, dayCol(i), "", base, true); else put(R_NUM, dayCol(i), n, base, false); }
-    else put(R_NUM, dayCol(i), "", base, true);
-    const d = dateOfDay(i);
-    if (d) {
-      const wd = d.getDay();
-      const st = (S.useHolidays && isHoliday(d)) || wd === 0 ? ST.sun : (wd === 6 ? ST.sat : ST.plain);
-      const s2 = colFill[i] ? filled(colFill[i], st) : st;
-      put(R_DAY, dayCol(i), d.getDate(), s2, false);
-      put(R_WK,  dayCol(i), "日月火水木金土"[wd], s2, true);
-    } else {
-      const s2 = colFill[i] ? filled(colFill[i], ST.plain) : ST.plain;
-      put(R_DAY, dayCol(i), "", s2, true);
-      put(R_WK,  dayCol(i), "", s2, true);
-    }
-  }
-  setH(R_MON, 14); setH(R_NUM, useNum ? 15 : 3); setH(R_DAY, useNum ? 13 : 15); setH(R_WK, 13);
+  put(R_DAY, 1, "工事内容　　日程", ST(FT.mon, BD("t", "t", "h", useNum ? "h" : "h"), 0, "center"));
+  if (useNum) put(R_NUM, 1, "", ST(FT.mon, BD("t", "t", "h", "h")));
+  put(R_WK, 1, "", ST(FT.mon, BD("t", "t", "h", "t")));
 
+  for (let i = 1; i <= D; i++) {
+    const fl = fillIdx(colFill[i]);
+    const d  = dateOfDay(i);
+    const wd = d ? d.getDay() : -1;
+    const fo = (d && ((S.useHolidays && isHoliday(d)) || wd === 0)) ? FT.sun : (wd === 6 ? FT.sat : FT.day);
+    if (useNum) { const bo = headCell(i, R_NUM, false);
+      const n = dayNo(i);
+      put(R_NUM, dayCol(i), n === "" ? "" : n, ST(FT.day, BD(bo.l, bo.r, bo.t, bo.b), fl), n === "");
+    }
+    const b1 = headCell(i, R_DAY, false);
+    put(R_DAY, dayCol(i), d ? d.getDate() : "", ST(fo, BD(b1.l, b1.r, b1.t, b1.b), fl), !d);
+    const b2 = headCell(i, R_WK, true);
+    put(R_WK, dayCol(i), d ? "日月火水木金土"[wd] : "", ST(fo, BD(b2.l, b2.r, b2.t, b2.b), fl));
+  }
+  setH(R_MON, BASE.HM); if (useNum) setH(R_NUM, BASE.HN); setH(R_DAY, BASE.HD + 2); setH(R_WK, BASE.HW);
+
+  /* ---- 本体（1工種＝1行） ---- */
+  const bodyRow = [];                 // S.rows の添字 → エクセルの行番号
   let r = R_TOP;
   S.rows.forEach((row, ri) => {
-    if (row.type === "spacer") {
-      for (let i = 1; i <= D; i++) put(r, dayCol(i), "", colFill[i] ? filled(colFill[i]) : ST.plain, true);
-      put(r, 1, "", ST.name, true); setH(r, 8); r++; return;
+    bodyRow[ri] = r;
+    const last = (ri === S.rows.length - 1);
+    const bgf  = row.bg ? fillIdx(row.bg) : 0;
+    put(r, 1, row.name || "", ST(FT.name, BD("t", "t", "h", last ? "t" : "h"), 0, "center"));
+    for (let i = 1; i <= D; i++) {
+      const fl = colFill[i] ? fillIdx(colFill[i]) : bgf;
+      const bo = { l: (i === 1) ? "t" : "h", r: (i === D) ? "t" : "h", t: "h", b: last ? "t" : "h" };
+      put(r, dayCol(i), "", ST(FT.day, BD(bo.l, bo.r, bo.t, bo.b), fl));
     }
-    const lanes = Math.max(1, geo.lanesArr[ri]);
-    const bars = S.bars.filter(b => b.row === row.id && b.start <= S.days);
-    const first = r;
-    for (let L = 0; L < lanes; L++) {
-      const inLane = bars.filter(b => (geo.maps[ri][b.id] || 0) === L);
-      for (let i = 1; i <= D; i++) {
-        const b = inLane.find(x => i >= x.start && i <= Math.min(x.end, D));
-        const hex = b ? (b.color || "#000000") : (colFill[i] || row.bg || "");
-        put(r, dayCol(i), "", hex ? filled(hex) : ST.plain, true);
-      }
-      setH(r, 9); r++;
-      // ラベル行
-      for (let i = 1; i <= D; i++) put(r, dayCol(i), "", colFill[i] ? filled(colFill[i]) : (row.bg ? filled(row.bg) : ST.plain), true);
-      inLane.forEach(b => { if (b.label) put(r, dayCol(b.start), String(b.label).replace(/\n/g, " "), ST.label, true); });
-      setH(r, 13); r++;
-    }
-    put(first, 1, row.name || "", ST.name, true);
-    if (r - 1 > first) merges.push(cellRef(first, 1) + ":" + cellRef(r - 1, 1));
-    for (let k = first + 1; k < r; k++) put(k, 1, "", ST.name, true);
+    setH(r, geo.rowH[ri]);
+    r++;
   });
-  r++;
-  const ms = [];
-  for (let i = 1; i <= D; i++) { const ci = colInfo(i); if (ci.vtext) ms.push(i + "日目：" + ci.vtext); }
-  if (ms.length) { put(r, 1, "【節目】　" + ms.join("　／　"), ST.meta, true); r++; }
-  put(r, 1, "【特記事項】", ST.meta, true); r++;
-  String(S.remarks || "").split("\n").forEach(t => { put(r, 1, t, ST.meta, true); r++; });
 
-  /* --- XML --- */
+  /* ---- 特記事項 ---- */
+  const remLines = String(S.remarks || "").split("\n");
+  const remTop = r;
+  const remAll = ["【特記事項】"].concat(remLines);
+  remAll.forEach((t, k) => {
+    const isLast = (k === remAll.length - 1);
+    put(r, 1, t, k === 0 ? ST(FT.remh, BD("t", "", "t", isLast ? "t" : ""), 0, "left")
+                         : ST(FT.rem,  BD("t", "", "", isLast ? "t" : ""), 0, "left"));
+    if (isLast) {                       // 最後の行は下の枠線を端まで引く
+      for (let i = 1; i <= D; i++) put(r, dayCol(i), "", ST(FT.rem, BD("", i === D ? "t" : "", "", "t")));
+    } else put(r, dayCol(D), "", ST(FT.rem, BD("", "t", k === 0 ? "t" : "", "")));
+    setH(r, 15);
+    r++;
+  });
+  /* ---- 枠外右下の年月日 ---- */
+  put(r, dayCol(D), stamp6(), S_STMP);
+  const PAREA = "'工程表'!$A$1:$" + colLetter(dayCol(D)) + "$" + r;   // 印刷範囲＝表の部分だけ
+  setH(r, 13);
+
+  /* ========== 図形（バー・ラベル・縦書き・注記） ========== */
+  const shp = [];
+  let sid = 1;
+  const SUBK = 1 - 2.5 / CWPX;                                  // セル内のずれの補正（Excelと他ソフトの列幅差を吸収）
+  const ax = px => {                                  // 表の左端からの px → 列アンカー
+    if (px < 0) return { c: 0, o: EMU(Math.max(0, NWPX * 0.85 + px)) };
+    const c = Math.min(D, Math.floor(px / CWPX + 1e-6));   // 右端ぴったりは最終列の次の列の頭
+    return { c: 1 + c, o: EMU((px - c * CWPX) * SUBK) };
+  };
+  const ay = (ri, px) => ({ c: bodyRow[ri] - 1, o: EMU(px) });
+  const ayAbs = px => {                               // 本体の上端からの px → 行アンカー
+    let y = 0;
+    for (let i = 0; i < S.rows.length; i++) {
+      const h = geo.rowH[i];
+      if (px < y + h || i === S.rows.length - 1) return { c: bodyRow[i] - 1, o: EMU(Math.max(0, px - y)) };
+      y += h;
+    }
+    return { c: bodyRow[0] - 1, o: 0 };
+  };
+  const anch = (f, t, inner) =>
+    '<xdr:twoCellAnchor editAs="twoCell"><xdr:from><xdr:col>' + f.x.c + '</xdr:col><xdr:colOff>' + f.x.o +
+    '</xdr:colOff><xdr:row>' + f.y.c + '</xdr:row><xdr:rowOff>' + f.y.o + '</xdr:rowOff></xdr:from>' +
+    '<xdr:to><xdr:col>' + t.x.c + '</xdr:col><xdr:colOff>' + t.x.o + '</xdr:colOff><xdr:row>' + t.y.c +
+    '</xdr:row><xdr:rowOff>' + t.y.o + '</xdr:rowOff></xdr:to>' + inner + '<xdr:clientData/></xdr:twoCellAnchor>';
+
+  const XF = (w, h) => '<a:xfrm><a:off x="0" y="0"/><a:ext cx="' + EMU(w) + '" cy="' + EMU(h) + '"/></a:xfrm>';
+  const lineShape = (w, col, dashed, h0, h1) =>
+    '<xdr:cxnSp macro=""><xdr:nvCxnSpPr><xdr:cNvPr id="' + (sid++) + '" name="bar"/><xdr:cNvCxnSpPr/></xdr:nvCxnSpPr>' +
+    '<xdr:spPr>' + XF(w, 0) + '<a:prstGeom prst="line"><a:avLst/></a:prstGeom>' +
+    '<a:ln w="19050" cap="flat"><a:solidFill><a:srgbClr val="' + col + '"/></a:solidFill>' +
+    (dashed ? '<a:prstDash val="dash"/>' : "") +
+    (h0 ? '<a:headEnd type="oval" w="med" len="med"/>' : "") +
+    (h1 ? '<a:tailEnd type="oval" w="med" len="med"/>' : "") +
+    '</a:ln></xdr:spPr></xdr:cxnSp>';
+
+  const txtShape = (lines, fs, col, al, vert, bg, w, h) => {
+    const sz = Math.round(fs * 0.75 * 100);
+    const run = t => '<a:r><a:rPr lang="ja-JP" sz="' + sz + '" b="0"><a:solidFill><a:srgbClr val="' + col +
+      '"/></a:solidFill><a:latin typeface="ＭＳ Ｐゴシック"/><a:ea typeface="ＭＳ Ｐゴシック"/></a:rPr>' +
+      '<a:t>' + X(t) + '</a:t></a:r>';
+    const ps = lines.map(t => '<a:p><a:pPr algn="' + al + '"/>' + (t === "" ? '<a:endParaRPr lang="ja-JP" sz="' + sz + '"/>' : run(t)) + '</a:p>').join("");
+    return '<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="' + (sid++) + '" name="t"/><xdr:cNvSpPr txBox="1"/></xdr:nvSpPr>' +
+      '<xdr:spPr>' + XF(w || 0, h || 0) + '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>' +
+      (bg ? '<a:solidFill><a:srgbClr val="' + hex6(bg) + '"/></a:solidFill>' : '<a:noFill/>') +
+      '<a:ln><a:noFill/></a:ln></xdr:spPr>' +
+      '<xdr:txBody><a:bodyPr vertOverflow="overflow" horzOverflow="overflow" wrap="none"' + (vert ? ' vert="eaVert"' : "") +
+      ' lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0" anchor="ctr"/><a:lstStyle/>' + ps + '</xdr:txBody></xdr:sp>';
+  };
+
+  /* --- 節目（縦書き）：画面と同じく1文字ずつ置く --- */
+  const bodyH = geo.rowH.reduce((a, h) => a + h, 0);
+  const vstack = (chars, x, w, y0, fs, col, bg) => {
+    const lh = fs * 1.18;
+    if (bg) shp.push(anch({ x: ax(x), y: ayAbs(y0) }, { x: ax(x + w), y: ayAbs(y0 + chars.length * lh + 2) },
+                          txtShape([""], fs, "000000", "ctr", false, bg, w, chars.length * lh + 2)));
+    chars.forEach((ch, k) => {
+      const y1 = y0 + 1 + k * lh;
+      shp.push(anch({ x: ax(x), y: ayAbs(y1) }, { x: ax(x + w), y: ayAbs(y1 + lh) },
+                    txtShape([ch], fs, col, "ctr", false, "", w, lh)));
+    });
+  };
+  for (let i = 1; i <= D; i++) {
+    const ci = colInfo(i); if (!ci.vtext) continue;
+    const chars = Array.from(ci.vtext), lh = 11 * 1.18;
+    vstack(chars, (i - 1) * CWPX, CWPX, (bodyH - chars.length * lh) / 2, 11, hex6(ci.vcolor), "");
+  }
+
+  /* --- バー（線・端点・ラベル） --- */
+  S.rows.forEach((row, ri) => {
+    const H = geo.rowH[ri], lanes = Math.max(1, geo.lanesArr[ri]), LH = geo.laneHs[ri];
+    S.bars.filter(b => b.row === row.id && b.start <= D)
+          .sort((a, b) => a.start - b.start || a.end - b.end)
+          .forEach(b => {
+      const lane = geo.maps[ri][b.id] || 0;
+      const yc  = (H - lanes * LH) / 2 + lane * LH + LH * 0.40;
+      const col = hex6(b.color, "#000000");
+      const runs = barRuns(b);
+      const xs = runs.map(q => runEdges(b, q, i => (i - 1) * CWPX, CWPX, true, true));
+      const L = xs.length ? xs[0][0] : (b.start - 1) * CWPX + CWPX / 2;
+      const R = xs.length ? xs[xs.length - 1][1] : L;
+      const drawn = [];
+      runs.forEach((q, k) => {
+        const a1 = xs[k][0], a2 = xs[k][1];
+        if (a2 - a1 < 0.5) return;
+        drawn.push({ a1, a2, rest: q.rest });
+      });
+      const dots = (b.dots !== false);
+      if (!drawn.length) {                              // 1日だけ（従来方式）＝点だけ
+        if (dots) shp.push(anch({ x: ax(L - 0.6), y: ay(ri, yc) }, { x: ax(L + 0.6), y: ay(ri, yc) },
+                                lineShape(1.2, col, false, true, true)));
+      } else drawn.forEach((q, k) => {
+        shp.push(anch({ x: ax(q.a1), y: ay(ri, yc) }, { x: ax(q.a2), y: ay(ri, yc) },
+                      lineShape(q.a2 - q.a1, col, !!(b.dash || q.rest),
+                                dots && k === 0, dots && k === drawn.length - 1)));
+      });
+      if (b.label) {
+        const fs = b.fs || BASE.FS, ls = String(b.label).split("\n"), lh = fs * 1.22;
+        const al = b.align || "center";
+        const h  = ls.length * lh;
+        const y1 = (b.pos === "above") ? yc - BASE.LABGAP - 3 - h : yc + BASE.LABGAP + 3;
+        const algn = al === "left" ? "l" : (al === "right" ? "r" : "ctr");
+        shp.push(anch({ x: ax(L), y: ay(ri, y1) }, { x: ax(R), y: ay(ri, y1 + h) },
+                      txtShape(ls, fs, hex6(b.labColor || b.color, "#000000"), algn, false, "", Math.max(1, R - L), h)));
+      }
+    });
+  });
+
+  /* --- 自由注記 --- */
+  const tops = rowTops(geo);
+  S.notes.forEach(n => {
+    const fs = n.fs || BASE.FS, col = hex6(n.color, "#000000");
+    let nx = n.x * sx, ny = n.y;
+    if (n.row) { const ri = S.rows.findIndex(x => x.id === n.row);
+      if (ri < 0) return;
+      nx = (Math.min(n.day, D) - 1) * CWPX + (n.ox || 0) * sx; ny = tops[ri] + (n.oy || 0); }
+    if (nx > D * CWPX || ny > bodyH) return;
+    const wOf = t => Array.from(String(t)).reduce((a, ch) => a + (/[ -~｡-ﾟ]/.test(ch) ? fs * 0.55 : fs), 0);
+    if (n.vert) {
+      vstack(Array.from(String(n.text).replace(/\n/g, "")), nx, fs + 6, ny, fs, col, n.bg);
+    } else {
+      const ls = String(n.text).split("\n");
+      const w = Math.max.apply(null, ls.map(wOf)) + 6, h = ls.length * fs * 1.25 + 2;
+      shp.push(anch({ x: ax(nx), y: ayAbs(ny) }, { x: ax(nx + w), y: ayAbs(ny + h) },
+                    txtShape(ls, fs, col, "l", false, n.bg, w, h)));
+    }
+  });
+
+  /* ========== XML ========== */
   rows.sort((a, b) => a.r - b.r);
   let sheet = "";
   rows.forEach(row => {
@@ -2437,43 +2642,48 @@ function buildXlsx() {
     sheet += "</row>";
   });
 
-  let cols = '<col min="1" max="1" width="17" customWidth="1"/>';
-  cols += '<col min="2" max="' + dayCol(D) + '" width="3.2" customWidth="1"/>';
+  const wch = px => Math.round(((px - 5) / 7) * 100) / 100;
+  const cols = '<col min="1" max="1" width="' + wch(NWPX) + '" customWidth="1"/>' +
+               '<col min="2" max="' + dayCol(D) + '" width="' + wch(CWPX) + '" customWidth="1"/>';
 
   const fillsXml = fills.map(f => f === "none" ? '<fill><patternFill patternType="none"/></fill>'
     : f === "gray125" ? '<fill><patternFill patternType="gray125"/></fill>'
     : '<fill><patternFill patternType="solid"><fgColor rgb="' + f + '"/><bgColor indexed="64"/></patternFill></fill>').join("");
-  const fontsXml =
-    '<font><sz val="9"/><name val="ＭＳ Ｐゴシック"/></font>' +
-    '<font><b/><sz val="9"/><name val="ＭＳ Ｐゴシック"/></font>' +
-    '<font><b/><sz val="14"/><name val="ＭＳ Ｐゴシック"/></font>' +
-    '<font><sz val="9"/><color rgb="FFCC0000"/><name val="ＭＳ Ｐゴシック"/></font>' +
-    '<font><sz val="9"/><color rgb="FF1560C9"/><name val="ＭＳ Ｐゴシック"/></font>' +
-    '<font><b/><sz val="13"/><name val="ＭＳ Ｐゴシック"/></font>' +
-    '<font><b/><sz val="10"/><color rgb="FF666666"/><name val="ＭＳ Ｐゴシック"/></font>';
-  const bordersXml = '<border><left/><right/><top/><bottom/><diagonal/></border>' +
-    '<border><left style="hair"><color rgb="FFAAAAAA"/></left><right style="hair"><color rgb="FFAAAAAA"/></right>' +
-    '<top style="hair"><color rgb="FFAAAAAA"/></top><bottom style="hair"><color rgb="FFAAAAAA"/></bottom><diagonal/></border>';
-  const xfXml = xfs.map(x => '<xf numFmtId="0" fontId="' + (x.fo || 0) + '" fillId="' + (x.f || 0) + '" borderId="' + (x.b || 0) +
-    '" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="' + (x.a || "center") + '" vertical="center"/></xf>').join("");
+  const fontsXml = fonts.map(f => '<font><sz val="' + f.sz + '"/>' + (f.b ? "<b/>" : "") +
+    (f.c ? '<color rgb="' + f.c + '"/>' : "") + '<name val="' + (f.nm || "ＭＳ Ｐゴシック") + '"/><family val="' + (f.fam || 3) + '"/></font>').join("");
+  const edge = (tag, v) => !v ? "<" + tag + "/>"
+    : '<' + tag + ' style="' + (v === "t" ? "thin" : "hair") + '"><color rgb="' + (v === "t" ? "FF000000" : "FFBFC4CB") + '"/></' + tag + ">";
+  const bordersXml = borders.map(b => "<border>" + edge("left", b.l) + edge("right", b.r) +
+    edge("top", b.t) + edge("bottom", b.b) + "<diagonal/></border>").join("");
+  const xfXml = xfs.map(x => '<xf numFmtId="0" fontId="' + x.fo + '" fillId="' + x.fl + '" borderId="' + x.bd +
+    '" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="' + x.al +
+    '" vertical="center"' + (x.wr ? ' wrapText="1"' : "") + "/></xf>").join("");
 
   const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<fonts count="7">' + fontsXml + "</fonts>" +
+    '<fonts count="' + fonts.length + '">' + fontsXml + "</fonts>" +
     '<fills count="' + fills.length + '">' + fillsXml + "</fills>" +
-    '<borders count="2">' + bordersXml + "</borders>" +
+    '<borders count="' + borders.length + '">' + bordersXml + "</borders>" +
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
     '<cellXfs count="' + xfs.length + '">' + xfXml + "</cellXfs>" +
     '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
+  const drawing = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" ' +
+    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' + shp.join("") + "</xdr:wsDr>";
+
   const sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane xSplit="1" ySplit="7" topLeftCell="B8" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+    '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
+    '<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane xSplit="1" ySplit="' + R_WK +
+    '" topLeftCell="B' + R_TOP + '" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>' +
     '<sheetFormatPr defaultRowHeight="12"/><cols>' + cols + "</cols>" +
     "<sheetData>" + sheet + "</sheetData>" +
     (merges.length ? '<mergeCells count="' + merges.length + '">' + merges.map(m => '<mergeCell ref="' + m + '"/>').join("") + "</mergeCells>" : "") +
     '<pageMargins left="0.24" right="0.24" top="0.31" bottom="0.31" header="0.3" footer="0.3"/>' +
-    '<pageSetup paperSize="8" orientation="landscape" fitToWidth="1" fitToHeight="1"/></worksheet>';
+    '<pageSetup paperSize="' + PSZ + '" orientation="landscape" fitToWidth="1" fitToHeight="1"/>' +
+    '<drawing r:id="rId1"/></worksheet>';
 
   const f = (name, txt) => ({ name, data: enc.encode(txt) });
   return zipStore([
@@ -2482,14 +2692,19 @@ function buildXlsx() {
       '<Default Extension="xml" ContentType="application/xml"/>' +
       '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
       '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' +
       '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'),
     f("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'),
     f("xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-      '<sheets><sheet name="工程表" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+      '<sheets><sheet name="工程表" sheetId="1" r:id="rId1"/></sheets>' +
+      '<definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">' + PAREA + '</definedName></definedNames></workbook>'),
     f("xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
       '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'),
+    f("xl/worksheets/_rels/sheet1.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>'),
+    f("xl/drawings/drawing1.xml", drawing),
     f("xl/styles.xml", styles),
     f("xl/worksheets/sheet1.xml", sheetXml)
   ]);
@@ -2753,7 +2968,7 @@ function buildSaveMenu() {
 
   sec("工程表");
   item("新規", "白紙から作り直します", () => $("#btnNew2").click());
-  item("読込（.json）", "保存した編集用データを開きます", () => $("#fileIn").click());
+  item("読込（.json）", "保存した編集用データを開きます。画面へドラッグしても読み込めます", () => $("#fileIn").click());
   item("バックアップ履歴", "3分ごとの自動保存から、前の時点に戻せます", openBackups);
   sep();
   sec("この端末に保存");
@@ -2769,10 +2984,10 @@ function buildSaveMenu() {
       note: ovf.length ? ovf.length + " 件のラベルが表からはみ出すため切れます。" : "工程表を1枚の画像にします。そのままLINEなどで送れます。" });
     if (!n) return; download(await canvasBlob(), n);
   });
-  item("Excel（.xlsx）", "エクセルで開いて手直しできます。Googleスプレッドシートにも読み込めます", async () => {
+  item("Excel（.xlsx）", "画面とほぼ同じ見た目で出ます。エクセルで開いて手直しできます", async () => {
     const n = await askFile({ title:"Excelファイルを作ります", rows:[["形式","Excel（.xlsx）"]],
       name: fileBase(), ext:"xlsx", ok:"作成する",
-      note:"エクセルで開いて手直しできます。Googleドライブに入れればスプレッドシートでも開けます。" });
+      note:"画面とほぼ同じ見た目で出ます。工程のバーは図形（線）なので、エクセルで位置や長さを直せます。※Googleスプレッドシートで開くと図形が表示されないことがあります。" });
     if (!n) return;
     busy(true, "Excelを作成中…"); setTimeout(() => { download(buildXlsx(), n); busy(false); }, 30);
   });
@@ -2783,7 +2998,7 @@ function buildSaveMenu() {
   const ok = canShareFiles();
   item("画像を共有（LINE・メール・Drive など）", ok ? "端末の共有メニューが開きます" : "この端末は非対応のため、保存してから共有してください",
        async () => { if (!checkOverflowBeforeExport()) return; shareFile(await canvasBlob(), fileBase() + ".png", "image/png"); });
-  item("Excelを共有（メール・LINE・Drive など）", "Googleドライブに入れれば、そのままスプレッドシートで開けます",
+  item("Excelを共有（メール・LINE・Drive など）", "画面とほぼ同じ見た目のエクセルを送れます",
        async () => shareFile(buildXlsx(), fileBase() + ".xlsx",
                              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
   item("編集用データを共有", "他の人にもこのソフトで編集してもらうとき",
@@ -2823,39 +3038,119 @@ $("#btnFinger").addEventListener("click", () => {
 });
 $("#btnFit").addEventListener("click", () => { fitToScreen(true); });
 
+/* ---------- 読込（ファイル選択・ドラッグ共通） ---------- */
 $("#fileIn").addEventListener("change", e => {
-  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
-  if (DIRTY && !confirm("保存していない変更があります。\n読み込むと、いまの内容は失われます。\n\n続けますか？（先に「保存・共有」で保存しておくと安全です）")) return;
-  const r = new FileReader();
-  r.onload = () => {
-    let d = null;
-    try { d = JSON.parse(r.result); } catch (err) {
-      alert("このファイルは読み取れませんでした。\n工程表の保存ファイル（.json）を選んでください。\n\nいまの内容はそのままです。"); return;
-    }
-    // 工程表の保存データかどうかを、置き換える前に確かめる
-    if (!d || typeof d !== "object" || !Array.isArray(d.rows) || !Array.isArray(d.bars)) {
-      alert("このファイルは工程表の保存データではないようです。\n読み込みを中止しました。\n\nいまの内容はそのままです。"); return;
-    }
-    const base = blankState();
-    const ns = Object.assign(base, d);
-    ns.meta  = Object.assign(blankState().meta, (d.meta && typeof d.meta === "object") ? d.meta : {});
-    ns.rows  = d.rows.filter(x => x && x.id);
-    ns.bars  = d.bars.filter(x => x && x.id && x.row);
-    ns.notes = Array.isArray(d.notes) ? d.notes.filter(x => x && x.id) : [];
-    ns.cols  = (d.cols && typeof d.cols === "object" && !Array.isArray(d.cols)) ? d.cols : {};
-    ns.days  = Math.min(200, Math.max(5, +d.days || 44));
-    ns.restWeekdays = Array.isArray(d.restWeekdays) ? d.restWeekdays : [0];
-    ns.remarks = typeof d.remarks === "string" ? d.remarks : "";
-    if (!ns.rows.length) { alert("行のデータが入っていないため、読み込みを中止しました。\n\nいまの内容はそのままです。"); return; }
-
-    S = ns;                                   // ここで初めて差し替える
-    uid = 1; S.rows.concat(S.bars, S.notes).forEach(o => { const m = /^x(\d+)$/.exec(o.id || ""); if (m) uid = Math.max(uid, +m[1] + 1); });
-    HIST.stack = []; HIST.idx = -1;
-    select(null); syncFields(); render(); histPush(); markSaved();
-  };
-  r.onerror = () => alert("ファイルを開けませんでした。\n\nいまの内容はそのままです。");
-  r.readAsText(f, "utf-8");
+  const f = e.target.files[0]; e.target.value = ""; if (f) loadFile(f);
 });
+
+/* 保存データとして正しいか確かめ、使える形に整える（だめなら理由を投げる） */
+function parseSchedule(text) {
+  let d = null;
+  try { d = JSON.parse(String(text).replace(/^\uFEFF/, "")); } catch (err) {
+    throw new Error("このファイルは読み取れませんでした。\n工程表の保存ファイル（.json）を選んでください。");
+  }
+  if (!d || typeof d !== "object" || !Array.isArray(d.rows) || !Array.isArray(d.bars))
+    throw new Error("このファイルは工程表の保存データではないようです。\n読み込みを中止しました。");
+  const ns = Object.assign(blankState(), d);
+  ns.meta  = Object.assign(blankState().meta, (d.meta && typeof d.meta === "object") ? d.meta : {});
+  ns.rows  = d.rows.filter(x => x && x.id);
+  ns.bars  = d.bars.filter(x => x && x.id && x.row);
+  ns.notes = Array.isArray(d.notes) ? d.notes.filter(x => x && x.id) : [];
+  ns.cols  = (d.cols && typeof d.cols === "object" && !Array.isArray(d.cols)) ? d.cols : {};
+  ns.days  = Math.min(200, Math.max(5, +d.days || 44));
+  ns.restWeekdays = Array.isArray(d.restWeekdays) ? d.restWeekdays : [0];
+  ns.remarks = typeof d.remarks === "string" ? d.remarks : "";
+  if (!ns.rows.length) throw new Error("行のデータが入っていないため、読み込みを中止しました。");
+  return ns;
+}
+
+function applyState(ns) {
+  S = ns;
+  uid = 1; S.rows.concat(S.bars, S.notes).forEach(o => { const m = /^x(\d+)$/.exec(o.id || ""); if (m) uid = Math.max(uid, +m[1] + 1); });
+  select(null); syncFields(); render();
+}
+
+let LOADING = false;
+async function loadFile(f) {
+  if (LOADING || MODAL_CB) return;              // 確認画面を出している間は受け付けない
+  LOADING = true;
+  const KEEP = "\n\nいまの内容はそのままです。";
+  try {
+    let ns;
+    try {
+      let text;
+      try { text = await new Response(f).text(); } catch (e) { throw new Error("ファイルを開けませんでした。"); }
+      ns = parseSchedule(text);
+    } catch (err) { alert(err.message + KEEP); return; }
+
+    /* 作成中の内容、または「前回の続き」が残っているときは、置き換える前に注意を出す */
+    const editing = DIRTY || JSON.stringify(S) !== SAVED_SNAP;
+    const pend = $("#restoreBar").classList.contains("on") ? readDraft() : null;
+    const waiting = !!(pend && pend.s);
+    if (editing || waiting) {
+      closePanels();
+      const nm = (n, b) => (n || "（工事名なし）") + "　バー" + b + "本";
+      const rows = [];
+      if (editing) rows.push(["いまの表", nm(S.meta.project, S.bars.length)]);
+      if (waiting) rows.push(["前回の続き", nm(pend.name, (pend.s.bars || []).length)]);
+      rows.push(["読み込む表", nm(ns.meta.project, ns.bars.length)], ["ファイル", f.name]);
+      const ans = askFile({
+        title: editing ? "作成中の工程表があります" : "前回の作業が残っています", rows, noName: true, warn: true, ok: "置き換えて読み込む",
+        note: "読み込むと、画面の工程表はこのファイルの内容に置き換わります。\n" +
+          (HAS_STORE ? "いまの内容は「ファイル」→「バックアップ履歴」に控えを残すので、あとから戻せます。"
+                     : "この端末では控えを残せません。残したいときは、キャンセルして先に保存してください。")
+      });
+      $("#mCancel").focus();                    // うっかり Enter で置き換えないように
+      if (!await ans) return;
+      if (HAS_STORE) {
+        let ok = true;
+        if (waiting) ok = bkAdd({ t: pend.t, name: pend.name || "", bars: (pend.s.bars || []).length, rows: (pend.s.rows || []).length,
+                                  days: pend.s.days, manual: true, s: JSON.stringify(pend.s) });
+        if (editing) ok = bkPush(true) && ok;
+        if (!ok && !confirm("控えを残せませんでした（保存領域がいっぱいです）。\nこのまま読み込むと、いまの内容は失われます。続けますか？")) return;
+      }
+    }
+
+    const old = S;
+    try { applyState(ns); }
+    catch (err) {                               // 描けないデータなら元の表に戻す
+      applyState(old);
+      alert("このファイルの中身に問題があり、工程表として表示できませんでした。" + KEEP); return;
+    }
+    HIST.stack = []; HIST.idx = -1; histPush();
+    $("#restoreBar").classList.remove("on");
+    markSaved();
+  } finally { LOADING = false; }
+}
+
+/* ---------- 画面へのドラッグで読込 ---------- */
+(function dropToLoad() {
+  const hasFile = ev => !!ev.dataTransfer && Array.from(ev.dataTransfer.types || []).includes("Files");
+  const show = on => $("#dropZone").classList.toggle("on", on);
+  const over = ev => {
+    if (!hasFile(ev)) return;                   // 文字のドラッグなどは邪魔しない
+    ev.preventDefault();
+    const busyNow = LOADING || !!MODAL_CB;
+    ev.dataTransfer.dropEffect = busyNow ? "none" : "copy";
+    show(!busyNow);
+  };
+  window.addEventListener("dragenter", over);
+  window.addEventListener("dragover", over);
+  window.addEventListener("dragleave", ev => { if (!ev.relatedTarget) show(false); });
+  window.addEventListener("drop", ev => {
+    show(false);
+    if (!hasFile(ev)) return;
+    ev.preventDefault();                        // ブラウザがファイルを開いて画面が消えるのを防ぐ
+    if (LOADING || MODAL_CB) return;
+    const fs = Array.from(ev.dataTransfer.files || []);
+    if (fs.length > 1) { alert("ファイルは1つずつドラッグしてください。\n\nいまの内容はそのままです。"); return; }
+    if (!fs.length || !/\.json$/i.test(fs[0].name)) {
+      alert("読み込めるのは、工程表の編集用データ（.json）だけです。\n\nいまの内容はそのままです。"); return;
+    }
+    $("#help").classList.remove("on"); $("#bkup").classList.remove("on");
+    loadFile(fs[0]);
+  });
+})();
 $("#btnNew2").addEventListener("click", () => {
   if (!confirm("新しい工程表を作ります。保存していない内容は消えます。よろしいですか？")) return;
   S = blankState(); select(null); syncFields(); render(); markSaved(); HIST.stack = []; HIST.idx = -1; histPush();
