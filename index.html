@@ -110,6 +110,12 @@
 
   /* free notes */
   #notes { position:absolute; top:0; left:0; right:0; bottom:0; z-index:4; pointer-events:none; }
+  #inspBody { padding-right:74px; }            /* 右上の「閉じる」と重ならないように */
+  .lasso { position:absolute; background:rgba(37,99,235,.10); border:1.5px dashed #2563eb; z-index:5; pointer-events:none; }
+  body.lassoing .track { cursor:crosshair; }
+  body.lassoing .track, body.lassoing .bar { touch-action:none !important; }
+  .tb.on { background:#2563eb; border-color:#5b8cf5; }
+  .tb.on:hover { background:#1d4fd0; }
   .note { position:absolute; white-space:pre; line-height:1.25; pointer-events:auto; cursor:move; padding:1px 3px; touch-action:none; }
   .note.vert { display:flex; flex-direction:column; align-items:center; white-space:normal; }
   .note.vert span { display:block; line-height:1.18; text-align:center; }
@@ -325,6 +331,7 @@
     .btn { padding:7px 11px; }
     .sw { width:28px; height:26px; }
     #insp .close { position:static; margin-left:auto; }
+    #inspBody { padding-right:0; }
     #saveMenu { width:min(290px, calc(100vw - 24px)); }
     #stage { padding:0; }
     #sheet { margin:8px 10px; }
@@ -368,10 +375,11 @@
   <button class="tb pri" id="btnPdf">PDFを作る</button>
   <span class="sep"></span>
   <button class="tb" id="btnFit">画面に合わせる</button>
+  <button class="tb" id="btnLasso" title="ドラッグで囲んで、かかったバーをまとめて選びます（パソコンは Shift＋ドラッグでも可）">囲んで選ぶ</button>
   <button class="tb" id="btnFinger" title="1本指の役割を切り替えます">指：編集</button>
   <label>拡大 <input type="range" id="inZoom" min="35" max="220" step="5"><span id="zoomval"></span></label>
   <button class="tb" id="btnHelp" title="使い方とショートカット">?</button>
-  <span id="hint">ドラッグ＝バー作成／ダブルクリック＝1日バー／端をつまむ＝伸縮／Shift+クリック＝複数選択</span>
+  <span id="hint">ドラッグ＝バー作成／ダブルクリック＝1日バー／端をつまむ＝伸縮／Shift+ドラッグ＝囲んで選ぶ</span>
 
   <div id="addPanel" class="panel">
     <button class="mi" id="btnAddRow">工種の行を追加</button>
@@ -523,6 +531,10 @@
      <b>重なると自動で段が増える</b><span>期間が重なるバーは上下に振り分けられ、行の高さも自動で伸びます。</span></div>
     <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="58" rx="3"/><path class="ar" d="M30 38h60"/><circle class="d" cx="30" cy="38" r="4"/><circle class="d" cx="90" cy="38" r="4"/><rect class="sel" x="106" y="24" width="86" height="28" rx="3"/><path class="ar r" d="M118 38h62"/><circle class="d r" cx="118" cy="38" r="4"/><circle class="d r" cx="180" cy="38" r="4"/></svg>
      <b>Shift＋クリックで複数選択</b><span>まとめて動かす・色を変える・消すができます。</span></div>
+    <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="58" rx="3"/><path class="ar" d="M44 26h50M74 40h60M104 54h50"/><circle class="d" cx="44" cy="26" r="4"/><circle class="d" cx="94" cy="26" r="4"/><circle class="d" cx="74" cy="40" r="4"/><circle class="d" cx="134" cy="40" r="4"/><circle class="d" cx="104" cy="54" r="4"/><circle class="d" cx="154" cy="54" r="4"/><rect class="sel" x="60" y="16" width="70" height="46" rx="2"/><path class="acc" d="M166 40h28M188 35l6 5-6 5"/></svg>
+     <b>囲んで選ぶ</b><span>Shiftを押しながら何もない所をドラッグ、または「囲んで選ぶ」ボタンを押して囲みます。少しでもかかったバーが選ばれ、どれか1本を左右に動かすと全部動きます。</span></div>
+    <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="58" rx="3"/><rect class="yel" x="76" y="10" width="20" height="58"/><path class="ar" d="M20 26h50M76 40h40M116 54h40"/><circle class="d" cx="20" cy="26" r="4"/><circle class="d" cx="70" cy="26" r="4"/><circle class="d" cx="76" cy="40" r="4"/><circle class="d" cx="116" cy="40" r="4"/><circle class="d" cx="116" cy="54" r="4"/><circle class="d" cx="156" cy="54" r="4"/><path class="acc" d="M128 34h36M158 29l6 5-6 5"/></svg>
+     <b>この日から後ろを全部ずらす</b><span>日付の数字を押し、日数を入れて「後ろへずらす」。工期が延びたときに便利です。表からはみ出す分は日数が自動で延びます。</span></div>
     <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="58" rx="3"/><rect class="hd" x="4" y="10" width="52" height="58"/><path class="g" d="M56 10v58"/><text class="t2" x="30" y="34">軽鉄工事</text><rect class="pop" x="66" y="20" width="96" height="48" rx="4"/><path class="g2" d="M74 34h80M74 46h80M74 58h80"/><path class="cur" d="M150 40l0 14 4-4 3 6 3-1-3-6 5 0z"/></svg>
      <b>工種はプルダウン</b><span>工種名を押すと一覧が出ます。「（自由入力）」で好きな名前も付けられます。</span></div>
    </div>
@@ -578,6 +590,7 @@
     <tr><td>Delete</td><td>選んだバーを消す</td><td>F4</td><td>直前の書式を繰り返す</td></tr>
     <tr><td>← →</td><td>バーを1日ずらす</td><td>Shift+← →</td><td>右端を伸縮</td></tr>
     <tr><td>↑ ↓</td><td>段を上下に移す</td><td>Esc</td><td>選択を外す</td></tr>
+    <tr><td>Shift+ドラッグ</td><td>囲んで選ぶ</td><td>Shift+クリック</td><td>1本ずつ選択に足す・外す</td></tr>
     <tr><td>Ctrl+S</td><td>保存</td><td>Ctrl+P</td><td>印刷画面</td></tr>
    </table>
 
@@ -1282,8 +1295,69 @@ const rowTrack = ri => document.querySelector('#rows .r[data-ri="' + ri + '"] .t
 let drag = null;
 let LASTTAP = { t:0, x:0, y:0, ri:-1 };   // ダブルタップ判定用
 
+/* ---------- 囲んで選ぶ ----------
+   Shift＋ドラッグ、または「囲んで選ぶ」ボタンがオンのときのドラッグ。少しでもかかったバーを選ぶ */
+let LASSO = false;
+function setLasso(on) {
+  LASSO = on;
+  document.body.classList.toggle("lassoing", on);
+  $("#btnLasso").classList.toggle("on", on);
+}
+function startLasso(ev, tapId) {
+  LASTTAP.t = 0;
+  const ae = document.activeElement;
+  if (ae && ae !== document.body && ae.blur) ae.blur();      // 選んだあと Delete などが文字欄に入らないように
+  const c = $("#chart").getBoundingClientRect();
+  const ghost = el("div", "lasso");
+  $("#chart").appendChild(ghost);
+  /* すでに複数選んでいるときは足していく。1本だけの選択は、囲み直しとみなして外す */
+  drag = { mode:"lasso", ghost, tapId, x0: ev.clientX - c.left, y0: ev.clientY - c.top,
+           px0: ev.clientX, py0: ev.clientY, cx: ev.clientX, cy: ev.clientY, maxMove: 0,
+           base: MULTI.length > 1 ? MULTI.slice() : [], ids: [] };
+  ev.preventDefault();
+  requestAnimationFrame(lassoScroll);
+}
+function lassoPaint() {
+  const c = $("#chart").getBoundingClientRect();
+  const x = drag.cx - c.left, y = drag.cy - c.top;
+  const L = Math.max(NW(), Math.min(drag.x0, x)), R = Math.min(NW() + trackW(), Math.max(drag.x0, x));
+  const T = Math.max(headH(), Math.min(drag.y0, y)), B = Math.min(c.height, Math.max(drag.y0, y));
+  Object.assign(drag.ghost.style, { left:L+"px", top:T+"px", width:Math.max(0, R-L)+"px", height:Math.max(0, B-T)+"px" });
+  drag.ids = [];
+  document.querySelectorAll("#rows .bar").forEach(e => {
+    const a = e.querySelector(".in").getBoundingClientRect(), b = e.getBoundingClientRect();
+    const hit = a.right + 2 >= c.left + L && a.left - 2 <= c.left + R && b.bottom >= c.top + T && b.top <= c.top + B;
+    if (hit) drag.ids.push(e.dataset.id);
+    e.classList.toggle("sel", hit || drag.base.indexOf(e.dataset.id) >= 0);
+  });
+}
+/* 端まで引いたら表を自動で送る */
+function lassoScroll() {
+  if (!drag || drag.mode !== "lasso") return;
+  if (drag.maxMove >= 8) {
+    const st = $("#stage"), r = st.getBoundingClientRect(), M = 28, V = 9;
+    const l = st.scrollLeft, t = st.scrollTop;
+    if (drag.cx > r.right - M) st.scrollLeft += V; else if (drag.cx < r.left + M) st.scrollLeft -= V;
+    if (drag.cy > r.bottom - M) st.scrollTop += V; else if (drag.cy < r.top + M) st.scrollTop -= V;
+    if (st.scrollLeft !== l || st.scrollTop !== t) lassoPaint();
+  }
+  requestAnimationFrame(lassoScroll);
+}
+function endLasso() {
+  const g = drag; drag = null;
+  g.ghost.remove();
+  if (g.maxMove < 8) {                                  // 動かさずに離した＝タップ
+    if (g.tapId) selectBar(g.tapId, true); else select(null);
+    return;
+  }
+  MULTI = g.base.concat(g.ids.filter(id => g.base.indexOf(id) < 0));
+  if (MULTI.length) { sel = { kind:"bar", id: MULTI[MULTI.length - 1] }; render(); refreshInsp(); }
+  else select(null);
+}
+
 function onTrackDown(ev) {
   if (ev.button > 0) return;
+  if (ev.shiftKey || LASSO) { startLasso(ev); return; }
   const ri = +ev.currentTarget.dataset.ri;
   if (S.rows[ri].type === "spacer") { selectRow(ri); return; }
   const d0 = dayFromRect(ev.currentTarget.getBoundingClientRect(), ev.clientX);
@@ -1320,12 +1394,14 @@ function onBarDown(ev) {
   const rect = e.parentElement.getBoundingClientRect();
   const r = e.getBoundingClientRect();
   if (ev.shiftKey) { selectBar(b.id, true); ev.preventDefault(); return; }
+  if (LASSO && !isSelBar(b.id)) { startLasso(ev, b.id); return; }
   if (!isSelBar(b.id)) selectBar(b.id);
   else { sel = { kind:"bar", id:b.id }; render(); refreshInsp(); }
 
   const near = (ev.pointerType === "touch") ? 16 : 9;
   let mode = "move";
-  if (ev.clientX - r.left <= near && b.end > b.start) mode = "resL";
+  if (MULTI.length > 1) mode = "move";                  // まとめて選択中は、端をつまんでも全体の移動にする
+  else if (ev.clientX - r.left <= near && b.end > b.start) mode = "resL";
   else if (r.right - ev.clientX <= near && b.end > b.start) mode = "resR";
   const group = (mode === "move" ? selBars() : [b]).map(x => ({ b:x, s0:x.start, e0:x.end, row0:x.row }));
   drag = { mode, bar:b, rect, x0:ev.clientX, anchor: dayFromRect(rect, ev.clientX),
@@ -1353,6 +1429,10 @@ function paintGhost() {
 
 document.addEventListener("pointermove", ev => {
   if (!drag) return;
+  if (drag.mode === "lasso") {
+    drag.maxMove = Math.max(drag.maxMove, Math.abs(ev.clientX - drag.px0), Math.abs(ev.clientY - drag.py0));
+    drag.cx = ev.clientX; drag.cy = ev.clientY; lassoPaint(); return;
+  }
   if (drag.mode === "create") {
     drag.maxMove = Math.max(drag.maxMove, Math.abs(ev.clientX - drag.px0), Math.abs(ev.clientY - drag.py0));
     drag.d1 = dayFromRect(drag.rect, ev.clientX); paintGhost(); return;
@@ -1372,11 +1452,11 @@ document.addEventListener("pointermove", ev => {
     if (off !== 0) drag.moved = true;
     let lo = Infinity, hi = -Infinity;
     drag.group.forEach(g => { lo = Math.min(lo, g.s0); hi = Math.max(hi, g.e0); });
-    off = Math.max(1 - lo, Math.min(S.days - hi, off));       // 全部が枠内に収まる範囲へ
+    off = Math.max(1 - lo, Math.min(Math.max(0, S.days - hi), off));       // 全部が枠内に収まる範囲へ
     drag.group.forEach(g => { g.b.start = g.s0 + off; g.b.end = g.e0 + off; });
 
-    // 上下に動かしたら行も移す
-    const ri = rowIndexAtY(ev.clientY);
+    // 上下に動かしたら行も移す（まとめて動かすときは左右だけ）
+    const ri = drag.group.length > 1 ? -1 : rowIndexAtY(ev.clientY);
     if (ri >= 0 && ri !== drag.riLast) {
       drag.riLast = ri;
       const dRow = ri - drag.ri0;
@@ -1407,6 +1487,7 @@ document.addEventListener("pointermove", ev => {
 document.addEventListener("pointercancel", () => { if (drag && drag.ghost && drag.ghost.parentNode) drag.ghost.remove(); drag = null; render(); });
 document.addEventListener("pointerup", () => {
   if (!drag) return;
+  if (drag.mode === "lasso") { endLasso(); return; }
   if (drag.mode === "create") {
     if (drag.ghost.parentNode) drag.ghost.remove();
     const a = Math.min(drag.d0, drag.d1), b = Math.max(drag.d0, drag.d1);
@@ -1422,6 +1503,8 @@ document.addEventListener("pointerup", () => {
   }
   if (drag.mode === "note" && drag.note.row) reanchor(drag.note, computeGeo());
   const moved = drag.moved;
+  /* 囲んで選ぶモードで、選択中のバーを軽く叩いたら選択から外す */
+  if (LASSO && drag.mode === "move" && !moved) { const id = drag.bar.id; drag = null; selectBar(id, true); return; }
   drag = null;
   render(); refreshInsp();
   if (moved) { clearTimeout(HIST.t); histPush(); }     // 移動・伸縮は1操作＝1履歴
@@ -1446,7 +1529,7 @@ document.addEventListener("keydown", ev => {
   if (mod && (ev.key === "v" || ev.key === "V")) { ev.preventDefault(); pasteClip(); return; }
   if (mod && (ev.key === "d" || ev.key === "D")) { ev.preventDefault(); dupSel(); return; }
   if (ev.key === "F4") { ev.preventDefault(); repeatFmt(); return; }
-  if (ev.key === "Escape") { select(null); return; }
+  if (ev.key === "Escape") { if (LASSO) setLasso(false); select(null); return; }
 
   if (!sel) return;
 
@@ -1463,7 +1546,7 @@ document.addEventListener("keydown", ev => {
         const bs = selBars();
         let lo = Infinity, hi = -Infinity;
         bs.forEach(x => { lo = Math.min(lo, x.start); hi = Math.max(hi, x.end); });
-        d = Math.max(1 - lo, Math.min(S.days - hi, d));
+        d = Math.max(1 - lo, Math.min(Math.max(0, S.days - hi), d));
         bs.forEach(x => { x.start += d; x.end += d; });
       }
       render(); refreshInsp(); ev.preventDefault(); return;
@@ -1517,6 +1600,28 @@ const selectRow  = ri => select({ kind:"row",  ri });
 const selectCol  = i  => select({ kind:"col",  i });
 const selectNote = id => select({ kind:"note", id });
 
+/* この日以降に始まるバーを、まとめて n 日ずらす（n<0 は前へ） */
+let SHIFT_N = 1, SHIFT_MSG = "";
+const barsFrom = i => S.bars.filter(b => b.start >= i && b.start <= S.days);
+function shiftFrom(i, n) {
+  const bs = barsFrom(i);
+  if (!bs.length || !n) return;
+  const lo = Math.min.apply(null, bs.map(b => b.start));
+  if (lo + n < 1) { alert("前へずらせるのは " + (lo - 1) + " 日までです。"); return; }
+  const inside = bs.filter(b => b.end <= S.days);              // もともと表の外へ出ているバーは日数の計算に入れない
+  const need = Math.max.apply(null, [S.days].concat(inside.map(b => b.end + n)));
+  if (need > 200) { alert("表の日数の上限（200日）を超えるため、ずらせません。"); return; }
+  histPush();                                                  // ずらす前の状態を確実に履歴へ
+  bs.forEach(b => { b.start += n; b.end += n; });
+  SHIFT_MSG = bs.length + "本を" + Math.abs(n) + "日" + (n > 0 ? "後ろ" : "前") + "へずらしました";
+  if (need > S.days) {
+    SHIFT_MSG += "（日数を " + S.days + "→" + need + " 日に延ばしました）";
+    S.days = need; autoTerm();
+  }
+  sel = { kind:"col", i: Math.max(1, Math.min(S.days, i + n)) };   // 続けて押せるよう、選んだ日も一緒に動かす
+  syncFields(); histPush(); render(); refreshInsp();
+}
+
 function refreshInsp() {
   const box = $("#insp"), body = $("#inspBody");
   body.innerHTML = "";
@@ -1535,6 +1640,7 @@ function refreshInsp() {
     if (!b) { select(null); return; }
     const many = MULTI.length > 1;
     h(many ? ("工程バー " + MULTI.length + "本を選択中") : "工程バー");
+    if (many) lab("どれか1本を左右にドラッグすると、全部まとめて動きます");
     if (!many) {
       const ta = el("textarea"); ta.id = "inspLabel"; ta.value = b.label;
       ta.placeholder = "ラベル（改行で複数行）\n例：天井LGS組→PB、ケイカル貼";
@@ -1626,29 +1732,44 @@ function refreshInsp() {
   }
 
   if (sel.kind === "col") {
-    const i = sel.i, c = S.cols[i] || (S.cols[i] = {});
+    const i = sel.i, c = S.cols[i] || {};
+    const own = () => { S.cols[i] = c; };          // 選んだだけでは記録しない（元に戻すが空振りしないように）
     const d = dateOfDay(i);
     h(i + "日目" + (d ? "（" + (d.getMonth()+1) + "/" + d.getDate() + " " + "日月火水木金土"[d.getDay()] + (holidayName(d) ? " " + holidayName(d) : "") + "）" : ""));
     lab("列の色");
     [["","自動"],["none","塗らない"],["gray","グレー"],["yellow","黄"],["pink","ピンク"],["blue","水色"],["green","緑"]].forEach(([k,t]) => {
-      btn(t, () => { c.fill = k; render(); refreshInsp(); }, (c.fill||"") === k);
+      btn(t, () => { own(); c.fill = k; render(); refreshInsp(); }, (c.fill||"") === k);
     });
     gap(); lab("縦書き文字");
     const iv = el("input"); iv.type="text"; iv.value = c.vtext || ""; iv.style.width="140px";
     iv.placeholder = "引渡し / OPEN など";
-    iv.oninput = () => { c.vtext = iv.value; render(); };
+    iv.oninput = () => { own(); c.vtext = iv.value; render(); };
     body.appendChild(iv);
     lab("色");
     Object.keys(COLORS).forEach(k => {
       const s = el("div", "sw" + ((c.vcolor||"#000000")===COLORS[k] ? " on" : ""), { background:COLORS[k] });
-      s.onclick = () => { c.vcolor = COLORS[k]; render(); refreshInsp(); };
+      s.onclick = () => { own(); c.vcolor = COLORS[k]; render(); refreshInsp(); };
       body.appendChild(s);
     });
     gap();
     btn("この日を工事1日目にする", () => {
       S.numFrom = i; S.showNum = true; syncFields(); histPush(); render(); refreshInsp();
     }, (S.numFrom || 1) === i && showNum());
+    /* 工程の遅れ・前倒し */
+    const fs = barsFrom(i);
+    const box2 = el("div", "", { flexBasis:"100%", display:"flex", flexWrap:"wrap", alignItems:"center", gap:"6px" });
+    const say = t => { const e = el("span"); e.textContent = t; e.style.color = "#555"; box2.appendChild(e); };
+    const b2 = (t, fn) => { const e = el("button", "btn"); e.textContent = t; e.disabled = !fs.length; e.onclick = fn; box2.appendChild(e); };
+    say("この日以降に始まるバー（" + fs.length + "本）を");
+    const nv = el("input"); nv.type = "number"; nv.min = 1; nv.max = 199; nv.value = SHIFT_N; nv.id = "inShift"; nv.style.width = "56px";
+    const num = () => { SHIFT_N = Math.max(1, Math.min(199, Math.round(+nv.value) || 1)); return SHIFT_N; };
+    nv.onchange = () => { nv.value = num(); };
+    box2.appendChild(nv); say("日");
+    b2("◀ 前へずらす", () => shiftFrom(i, -num()));
+    b2("後ろへずらす ▶", () => shiftFrom(i, num()));
+    if (SHIFT_MSG) { say(SHIFT_MSG); box2.lastChild.style.color = "#1f7a4d"; SHIFT_MSG = ""; }
     btn("この列をクリア", () => { delete S.cols[i]; render(); refreshInsp(); });
+    body.appendChild(box2);
   }
 
   if (sel.kind === "note") {
@@ -3030,7 +3151,9 @@ document.addEventListener("keydown", ev => {
   if (ev.key === "Escape" && $("#bkup").classList.contains("on")) { ev.preventDefault(); $("#bkup").classList.remove("on"); }
 }, true);
 
+$("#btnLasso").addEventListener("click", () => { closePanels(); setLasso(!LASSO); });
 $("#btnFinger").addEventListener("click", () => {
+  setLasso(false);
   const on = document.body.classList.toggle("fingerscroll");
   $("#btnFinger").textContent = on ? "指：スクロール" : "指：編集";
   $("#btnFinger").title = on ? "1本指＝縦スクロール／バーを引くには少し長押ししてから"
