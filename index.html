@@ -72,11 +72,17 @@
   /* 工種プルダウン（見た目はただの文字、クリックで一覧） */
   .rsel { appearance:none; -webkit-appearance:none; border:none; background:transparent; width:100%;
           font-family:inherit; font-size:inherit; color:inherit; text-align:center; text-align-last:center;
-          cursor:pointer; padding:0 2px; outline:none; }
+          cursor:pointer; padding:0 2px 0 calc(var(--gw, 0px) + 1px); outline:none; }
   .rsel:hover { background:#eef4ff; }
   .rname input.rfree { border:none; outline:none; background:#fffbe6; width:100%; text-align:center;
                        font-family:inherit; font-size:inherit; }
-  .rgrip { position:absolute; left:0; top:0; bottom:0; width:12px; cursor:pointer; background:#eef2f7; }
+  .rgrip { position:absolute; left:0; top:0; bottom:0; width:15px; cursor:grab; background:#eef2f7; touch-action:none;
+           display:flex; align-items:center; justify-content:center; }
+  .rgrip::before { content:""; width:7px; height:17px; max-width:70%; opacity:.75;
+                   background:radial-gradient(circle, #6b7787 1.1px, transparent 1.4px) 0 0 / 3.5px 4.25px; }
+  body.rowmoving, body.rowmoving * { cursor:grabbing !important; }
+  .r.moving { z-index:8; opacity:.9; } .r.moving .rname, .r.moving .track { background:#e3edff !important; }
+  .rowdrop { position:absolute; left:0; right:0; height:0; border-top:3px solid #2563eb; z-index:9; pointer-events:none; }
   .rgrip:hover { background:#93c5fd; }
   .track { position:relative; border-bottom:1px solid #999; touch-action:none; }
 
@@ -88,9 +94,11 @@
   .hr .track { border-bottom:1px solid #000; }
   .hcell { position:absolute; top:0; bottom:0; display:flex; align-items:center; justify-content:center;
            border-right:1px solid #bbb; z-index:2; }
-  .hcell.num { cursor:pointer; }
+  .hcell.num { cursor:pointer; touch-action:none; }
+  body.fingerscroll .hcell.num { touch-action:pan-x pan-y; }
   .hcell.num:hover { background:rgba(37,99,235,.16); }
   .hcell.num.sel { box-shadow: inset 0 0 0 2px #2563eb; }
+  .hcell.num.sel.many { box-shadow:none; background:#bcd3ff !important; }
   .hcell.sat { color:#1560c9; } .hcell.sun { color:#cc0000; }
   .mblk { position:absolute; top:0; bottom:0; display:flex; align-items:center; justify-content:center;
           border-right:1px solid #999; z-index:2; font-weight:700; }
@@ -145,6 +153,12 @@
   .panel .mi { display:block; width:100%; text-align:left; padding:9px 10px; border:none; background:none;
                border-radius:6px; cursor:pointer; font-size:12.5px; color:#111; }
   .panel .mi:hover { background:#eef4ff; }
+  #addPanel { width:min(390px, calc(100vw - 16px)); }
+  #addPanel .mi { display:flex; align-items:center; gap:12px; }
+  #addPanel .mi + .mi { border-top:1px solid #eceff3; border-radius:0 0 6px 6px; }
+  #addPanel svg { flex:0 0 132px; width:132px; height:74px; }
+  #addPanel b { display:block; font-size:13px; margin-bottom:3px; }
+  #addPanel .mi span { font-size:11.5px; color:#5b6472; line-height:1.5; }
 
   /* ---------- 設定の参考図（バーの引き方） ---------- */
   .cfgfigs { display:flex; flex-direction:column; gap:6px; margin:2px 0 8px; }
@@ -382,9 +396,9 @@
   <span id="hint">ドラッグ＝バー作成／ダブルクリック＝1日バー／端をつまむ＝伸縮／Shift+ドラッグ＝囲んで選ぶ</span>
 
   <div id="addPanel" class="panel">
-    <button class="mi" id="btnAddRow">工種の行を追加</button>
-    <button class="mi" id="btnAddSp">空行を追加</button>
-    <button class="mi" id="btnAddNote">注記を追加</button>
+    <button class="mi" id="btnAddRow"><svg viewBox="0 0 132 74" aria-hidden="true"><rect x="2" y="2" width="128" height="70" fill="#fff" stroke="#9aa1ab"/><path d="M38 2v70" stroke="#9aa1ab"/><path d="M61 2v70M84 2v70M107 2v70" stroke="#e3e7ec"/><path d="M2 25h128M2 48h128" stroke="#b9bfc7"/><text x="20" y="17" text-anchor="middle" font-family="Hiragino Kaku Gothic ProN,Yu Gothic,Meiryo,sans-serif" font-size="8">軽鉄工事</text><text x="20" y="40" text-anchor="middle" font-family="Hiragino Kaku Gothic ProN,Yu Gothic,Meiryo,sans-serif" font-size="8">塗装工事</text><path d="M50 14h34" stroke="#111" stroke-width="2"/><circle cx="50" cy="14" r="2.6"/><circle cx="84" cy="14" r="2.6"/><path d="M72 37h35" stroke="#111" stroke-width="2"/><circle cx="72" cy="37" r="2.6"/><circle cx="107" cy="37" r="2.6"/><rect x="3" y="49" width="126" height="22" fill="#e6f5ec" stroke="#1f7a4d" stroke-width="1.6" stroke-dasharray="4 2.5"/><text x="20" y="63" text-anchor="middle" fill="#1f7a4d" font-weight="700" font-family="Hiragino Kaku Gothic ProN,Yu Gothic,Meiryo,sans-serif" font-size="6.6">新しい工種</text></svg><span><b>工種の行を追加</b>いちばん下に工種の行が1つ増えます。ここにバーを引けます。</span></button>
+    <button class="mi" id="btnAddSp"><svg viewBox="0 0 132 74" aria-hidden="true"><rect x="2" y="2" width="128" height="70" fill="#fff" stroke="#9aa1ab"/><path d="M38 2v70" stroke="#9aa1ab"/><path d="M61 2v70M84 2v70M107 2v70" stroke="#e3e7ec"/><path d="M2 25h128M2 48h128" stroke="#b9bfc7"/><text x="20" y="17" text-anchor="middle" font-family="Hiragino Kaku Gothic ProN,Yu Gothic,Meiryo,sans-serif" font-size="8">塗装工事</text><text x="20" y="40" text-anchor="middle" font-family="Hiragino Kaku Gothic ProN,Yu Gothic,Meiryo,sans-serif" font-size="8">床工事</text><path d="M50 14h34" stroke="#111" stroke-width="2"/><circle cx="50" cy="14" r="2.6"/><circle cx="84" cy="14" r="2.6"/><path d="M72 37h35" stroke="#111" stroke-width="2"/><circle cx="72" cy="37" r="2.6"/><circle cx="107" cy="37" r="2.6"/><rect x="3" y="49" width="126" height="13" fill="#e6f5ec" stroke="#1f7a4d" stroke-width="1.6" stroke-dasharray="4 2.5"/><text x="84" y="58.5" text-anchor="middle" fill="#1f7a4d" font-family="Hiragino Kaku Gothic ProN,Yu Gothic,Meiryo,sans-serif" font-size="8">すき間の行</text></svg><span><b>空行を追加</b>いちばん下に細い行が増えます。工種の間を空ける区切り用で、バーは引けません。</span></button>
+    <button class="mi" id="btnAddNote"><svg viewBox="0 0 132 74" aria-hidden="true"><rect x="2" y="2" width="128" height="70" fill="#fff" stroke="#9aa1ab"/><path d="M38 2v70" stroke="#9aa1ab"/><path d="M61 2v70M84 2v70M107 2v70" stroke="#e3e7ec"/><path d="M2 25h128M2 48h128" stroke="#b9bfc7"/><text x="20" y="17" text-anchor="middle" font-family="Hiragino Kaku Gothic ProN,Yu Gothic,Meiryo,sans-serif" font-size="8">軽鉄工事</text><text x="20" y="40" text-anchor="middle" font-family="Hiragino Kaku Gothic ProN,Yu Gothic,Meiryo,sans-serif" font-size="8">塗装工事</text><path d="M50 14h34" stroke="#111" stroke-width="2"/><circle cx="50" cy="14" r="2.6"/><circle cx="84" cy="14" r="2.6"/><rect x="50" y="29" width="66" height="15" rx="1" fill="#ffff00" stroke="#1f7a4d" stroke-width="1.6" stroke-dasharray="4 2.5"/><text x="83" y="39.5" text-anchor="middle" font-family="Hiragino Kaku Gothic ProN,Yu Gothic,Meiryo,sans-serif" font-size="8">・防災器具撤去</text><path d="M83 65v-14M78 56l5-6 5 6M69 58h-12M61 54l-5 4 5 4M97 58h12M105 54l5 4-5 4" fill="none" stroke="#1f7a4d" stroke-width="1.5"/></svg><span><b>注記を追加</b>表の上に文字を置きます。好きな場所へ動かせて、縦書きや背景色も選べます。</span></button>
   </div>
 
   <div id="cfgPanel" class="panel">
@@ -532,17 +546,21 @@
     <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="58" rx="3"/><path class="ar" d="M30 38h60"/><circle class="d" cx="30" cy="38" r="4"/><circle class="d" cx="90" cy="38" r="4"/><rect class="sel" x="106" y="24" width="86" height="28" rx="3"/><path class="ar r" d="M118 38h62"/><circle class="d r" cx="118" cy="38" r="4"/><circle class="d r" cx="180" cy="38" r="4"/></svg>
      <b>Shift＋クリックで複数選択</b><span>まとめて動かす・色を変える・消すができます。</span></div>
     <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="58" rx="3"/><path class="ar" d="M44 26h50M74 40h60M104 54h50"/><circle class="d" cx="44" cy="26" r="4"/><circle class="d" cx="94" cy="26" r="4"/><circle class="d" cx="74" cy="40" r="4"/><circle class="d" cx="134" cy="40" r="4"/><circle class="d" cx="104" cy="54" r="4"/><circle class="d" cx="154" cy="54" r="4"/><rect class="sel" x="60" y="16" width="70" height="46" rx="2"/><path class="acc" d="M166 40h28M188 35l6 5-6 5"/></svg>
-     <b>囲んで選ぶ</b><span>Shiftを押しながら何もない所をドラッグ、または「囲んで選ぶ」ボタンを押して囲みます。少しでもかかったバーが選ばれ、どれか1本を左右に動かすと全部動きます。</span></div>
+     <b>囲んで選ぶ</b><span>Shiftを押しながら何もない所をドラッグ、または「囲んで選ぶ」ボタンを押して囲みます（何もない所を押すと解除）。少しでもかかったバーが選ばれ、どれか1本を左右に動かすと全部動きます。</span></div>
     <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="58" rx="3"/><rect class="yel" x="76" y="10" width="20" height="58"/><path class="ar" d="M20 26h50M76 40h40M116 54h40"/><circle class="d" cx="20" cy="26" r="4"/><circle class="d" cx="70" cy="26" r="4"/><circle class="d" cx="76" cy="40" r="4"/><circle class="d" cx="116" cy="40" r="4"/><circle class="d" cx="116" cy="54" r="4"/><circle class="d" cx="156" cy="54" r="4"/><path class="acc" d="M128 34h36M158 29l6 5-6 5"/></svg>
      <b>この日から後ろを全部ずらす</b><span>日付の数字を押し、日数を入れて「後ろへずらす」。工期が延びたときに便利です。表からはみ出す分は日数が自動で延びます。</span></div>
     <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="58" rx="3"/><rect class="hd" x="4" y="10" width="52" height="58"/><path class="g" d="M56 10v58"/><text class="t2" x="30" y="34">軽鉄工事</text><rect class="pop" x="66" y="20" width="96" height="48" rx="4"/><path class="g2" d="M74 34h80M74 46h80M74 58h80"/><path class="cur" d="M150 40l0 14 4-4 3 6 3-1-3-6 5 0z"/></svg>
      <b>工種はプルダウン</b><span>工種名を押すと一覧が出ます。「（自由入力）」で好きな名前も付けられます。</span></div>
+    <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="58" rx="3"/><path class="g" d="M4 39h202M66 10v58"/><rect class="hd" x="5" y="11" width="10" height="27"/><rect class="hd" x="5" y="40" width="10" height="27"/><text class="t2" x="40" y="28">塗装工事</text><text class="t2" x="40" y="57">床工事</text><path class="ar" d="M84 24h50M110 53h60"/><circle class="d" cx="84" cy="24" r="4"/><circle class="d" cx="134" cy="24" r="4"/><circle class="d" cx="110" cy="53" r="4"/><circle class="d" cx="170" cy="53" r="4"/><path class="acc" d="M10 20v38M5 25l5-6 5 6M5 53l5 6 5-6"/></svg>
+     <b>工種の並べ替え</b><span>工種名の左端のつまみを上下にドラッグします。線も一緒に動きます。つまみを軽く押すと行の設定が開きます。</span></div>
    </div>
 
    <h3>日付の欄</h3>
    <div class="hgrid">
     <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="58" rx="3"/><rect class="gray" x="76" y="10" width="24" height="58"/><rect class="yel" x="124" y="10" width="24" height="58"/><path class="g" d="M28 10v58M52 10v58M76 10v58M100 10v58M124 10v58M148 10v58M172 10v58"/><path class="cur" d="M88 2l0 14 4-4 3 6 3-1-3-6 5 0z"/></svg>
      <b>列に色を塗る</b><span>日付の数字を押すと、その列をグレー・黄・ピンクなどに塗れます。</span></div>
+    <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="58" rx="3"/><rect class="gray" x="76" y="10" width="72" height="58"/><path class="g" d="M28 10v58M52 10v58M76 10v58M100 10v58M124 10v58M148 10v58M172 10v58M4 26h202"/><rect class="sel" x="76" y="11" width="72" height="14"/><path class="acc" d="M82 40h58M134 35l6 5-6 5"/></svg>
+     <b>連休はまとめて</b><span>日付の数字を横になぞると、何日分もまとめて色を変えられます。Shift＋クリックで範囲、Ctrl＋クリックで飛び飛びの日も選べます。</span></div>
     <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="58" rx="3"/><rect class="pink" x="140" y="10" width="26" height="58"/><text class="v" x="153" y="26">引</text><text class="v" x="153" y="42">渡</text><text class="v" x="153" y="58">し</text><path class="g" d="M40 10v58M76 10v58M112 10v58M140 10v58M166 10v58"/></svg>
      <b>節目は縦書き</b><span>引渡し・OPENなどを列に縦書きで入れられます。</span></div>
     <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="20" rx="2"/><text class="t2" x="105" y="24">1 2 3 4 5 6 7 8</text><rect class="f" x="4" y="34" width="202" height="34" rx="2"/><text class="t2" x="105" y="48">7 8 9 10 11 12 13</text><text class="t" x="105" y="64">月 火 水 木 金 土 日</text></svg>
@@ -567,8 +585,8 @@
      <b>自動バックアップ</b><span>3分ごとに自動で控えを取り、最大12件ためます。「ファイル」→「バックアップ履歴」から、戻したい時点を選べます。</span></div>
     <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="40" rx="3"/><path class="g" d="M4 24h202"/><text class="t" x="105" y="40">工事工程表</text><text class="t" x="176" y="62" style="font-size:8px">261020</text></svg>
      <b>右下に年月日</b><span>表の枠の外・右下に、作った日が6桁（年月日）で小さく入ります。印刷・PDF・画像すべてに入るので、どれが最新か分かります。</span></div>
-    <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="58" rx="3"/><rect class="sel" x="92" y="18" width="104" height="42" rx="5"/><rect class="pop" x="18" y="24" width="42" height="30" rx="4"/><text class="t2" x="39" y="43">.json</text><path class="acc" d="M66 39h44M103 33l7 6-7 6"/><text class="t" x="152" y="43">工程表の画面</text></svg>
-     <b>ドラッグで読み込み</b><span>保存した編集用データ（.json）を画面にドラッグすると開きます。作成中の表があるときは、置き換える前に確認が出ます。</span></div>
+    <div class="hc"><svg viewBox="0 0 210 78"><rect class="f" x="4" y="10" width="202" height="58" rx="3"/><rect class="sel" x="92" y="18" width="104" height="42" rx="5"/><rect class="pop" x="18" y="24" width="42" height="30" rx="4"/><text class="t2" x="39" y="37">.json</text><text class="t2" x="39" y="49">PDF</text><path class="acc" d="M66 39h44M103 33l7 6-7 6"/><text class="t" x="152" y="43">工程表の画面</text></svg>
+     <b>ドラッグで読み込み</b><span>編集用データ（.json）か、このソフトで作ったPDFを画面にドラッグすると開きます。作成中の表があるときは、置き換える前に確認が出ます。</span></div>
    </div>
 
    <h3>iPad・iPhoneの操作</h3>
@@ -614,7 +632,7 @@
  </div>
 </div>
 
-<div id="dropZone"><div><b>ここにドロップして読み込み</b><span>工程表の編集用データ（.json）</span></div></div>
+<div id="dropZone"><div><b>ここにドロップして読み込み</b><span>編集用データ（.json）、またはこのソフトで作ったPDF</span></div></div>
 
 <div id="modal">
   <div class="mbox">
@@ -628,7 +646,7 @@
 </div>
 
 <div id="insp"><div class="row" id="inspBody"></div></div>
-<input type="file" id="fileIn" accept=".json,application/json" style="display:none">
+<input type="file" id="fileIn" accept=".json,.pdf,application/json,application/pdf" style="display:none">
 
 <script>
 "use strict";
@@ -829,7 +847,7 @@ function touch() {
 }
 function histApply() {
   S = JSON.parse(HIST.stack[HIST.idx]);
-  sel = null; MULTI = []; syncFields(); render(); refreshInsp(); markDirty();
+  sel = null; MULTI = []; MCOLS = []; syncFields(); render(); refreshInsp(); markDirty();
 }
 function undo() { clearTimeout(HIST.t); histPush(); if (HIST.idx > 0) { HIST.idx--; histApply(); } }
 function redo() { if (HIST.idx < HIST.stack.length - 1) { HIST.idx++; histApply(); } }
@@ -1047,14 +1065,14 @@ function renderHead() {
         c.classList.add("num");
         c.textContent = dayNo(i);
         c.style.fontWeight = "700";
-        if (sel && sel.kind === "col" && sel.i === i) c.classList.add("sel");
-        c.addEventListener("pointerdown", ev => { ev.stopPropagation(); selectCol(i); });
+        c.dataset.day = i; if (isSelCol(i)) { c.classList.add("sel"); if (MCOLS.length > 1) c.classList.add("many"); }
+        c.addEventListener("pointerdown", ev => onDayDown(ev, i));
       } else if (rd.k === "d" && d) {
         c.textContent = d.getDate();
         if (!showNum()) {                     // 番号を出さないときは日付の行で列を選べるように
           c.classList.add("num"); c.style.fontWeight = "700";
-          if (sel && sel.kind === "col" && sel.i === i) c.classList.add("sel");
-          c.addEventListener("pointerdown", ev => { ev.stopPropagation(); selectCol(i); });
+          c.dataset.day = i; if (isSelCol(i)) { c.classList.add("sel"); if (MCOLS.length > 1) c.classList.add("many"); }
+          c.addEventListener("pointerdown", ev => onDayDown(ev, i));
         }
       } else if (rd.k === "w" && d) {
         c.textContent = "日月火水木金土"[d.getDay()];
@@ -1069,6 +1087,7 @@ function renderHead() {
   });
 }
 
+const COARSE = matchMedia("(pointer: coarse)").matches;
 /* --- 本体行 + バー --- */
 function renderRows(geo) {
   const R = $("#rows"); R.innerHTML = "";
@@ -1081,8 +1100,10 @@ function renderRows(geo) {
     if (sel && sel.kind === "row" && sel.ri === ri) n.classList.add("sel");
     if (row.type !== "spacer") n.appendChild(rowNameCtl(row, ri));
     const grip = el("div", "rgrip");
-    grip.title = "行の設定（高さ・背景・追加・削除）";
-    grip.addEventListener("pointerdown", ev => { ev.stopPropagation(); selectRow(ri); });
+    grip.title = "上下にドラッグ＝並べ替え／クリック＝行の設定（高さ・背景・追加・削除）";
+    const gw = Math.min(COARSE ? 22 : 15, NW() * 0.24);
+    grip.style.width = gw + "px"; n.style.setProperty("--gw", gw + "px");
+    grip.addEventListener("pointerdown", ev => onGripDown(ev, ri));
     n.appendChild(grip);
 
     const t = el("div", "track", { width:trackW()+"px", height:P(H)+"px" });
@@ -1293,6 +1314,65 @@ function rowIndexAtY(clientY) {
 const rowTrack = ri => document.querySelector('#rows .r[data-ri="' + ri + '"] .track');
 
 let drag = null;
+/* 途中のドラッグを片付ける（2本目の指が触れた・画面が切り替わったときに枠が残らないように） */
+function cancelDrag() {
+  const g = drag; drag = null;
+  document.querySelectorAll(".lasso, .ghost, .rowdrop").forEach(e => e.remove());
+  document.body.classList.remove("rowmoving");
+  if (!g) return;
+  if (g.moved) { clearTimeout(HIST.t); histPush(); }
+  render(); refreshInsp();
+}
+window.addEventListener("blur", () => { if (drag) cancelDrag(); });
+
+/* ---------- 工種の行をドラッグで並べ替え（左端のつまみ） ---------- */
+function onGripDown(ev, ri) {
+  if (ev.button > 0) return;
+  ev.stopPropagation(); ev.preventDefault();
+  cancelDrag();
+  const c = $("#chart").getBoundingClientRect();
+  drag = { mode:"row", id:S.rows[ri].id, ri, to:ri, y0:ev.clientY - c.top, cx:ev.clientX, cy:ev.clientY,
+           px0:ev.clientX, py0:ev.clientY, maxMove:0, line:null };
+  requestAnimationFrame(edgeScroll);
+}
+function rowPaint() {
+  if (drag.maxMove < 6) return;
+  const c = $("#chart").getBoundingClientRect(), y = drag.cy - c.top;
+  const rs = Array.from(document.querySelectorAll("#rows .r")), me = rs[drag.ri];
+  if (!me) return;
+  if (!drag.line) {
+    clearSel();
+    drag.line = el("div", "rowdrop"); $("#chart").appendChild(drag.line);
+    me.classList.add("moving"); document.body.classList.add("rowmoving");
+  }
+  me.style.transform = "translateY(" + (y - drag.y0) + "px)";
+  /* 入る位置＝指より上に中心がある行の数（つまんだ行は数えない） */
+  let to = 0, top = null, last = 0;
+  rs.forEach((e, k) => {
+    if (k === drag.ri) return;
+    const t = e.offsetTop, h = e.offsetHeight;                 // transform の影響を受けない位置
+    const base = $("#rows").getBoundingClientRect().top - c.top - (rs[0].offsetTop);
+    if (y > base + t + h / 2) { to++; last = base + t + h; } else if (top === null) top = base + t;
+  });
+  drag.to = to;
+  /* 線は「上の行のすぐ下」に出す。先頭なら最初の行の上 */
+  drag.line.style.top = ((to === 0 ? (top === null ? 0 : Math.min(top, $("#rows").getBoundingClientRect().top - c.top)) : last) - 1.5) + "px";
+}
+function endRow() {
+  const g = drag; drag = null;
+  document.querySelectorAll(".rowdrop").forEach(e => e.remove());
+  document.body.classList.remove("rowmoving");
+  const from = S.rows.findIndex(r => r.id === g.id);
+  if (g.maxMove < 6) { if (from >= 0) selectRow(from); return; }   // 動かさなければ行の設定を開く
+  if (from >= 0 && g.to !== from) {
+    clearTimeout(HIST.t); histPush();
+    const a = S.rows.splice(from, 1)[0]; S.rows.splice(g.to, 0, a);   // バーと行に付けた注記は行のIDで付いてくる
+    select(null);                                  // 先に描いて注記の位置まで確定させてから、1操作として履歴へ
+    clearTimeout(HIST.t); histPush();
+    return;
+  }
+  select(null);
+}
 let LASTTAP = { t:0, x:0, y:0, ri:-1 };   // ダブルタップ判定用
 
 /* ---------- 囲んで選ぶ ----------
@@ -1305,6 +1385,7 @@ function setLasso(on) {
 }
 function startLasso(ev, tapId) {
   LASTTAP.t = 0;
+  if (drag) cancelDrag();
   const ae = document.activeElement;
   if (ae && ae !== document.body && ae.blur) ae.blur();      // 選んだあと Delete などが文字欄に入らないように
   const c = $("#chart").getBoundingClientRect();
@@ -1315,7 +1396,7 @@ function startLasso(ev, tapId) {
            px0: ev.clientX, py0: ev.clientY, cx: ev.clientX, cy: ev.clientY, maxMove: 0,
            base: MULTI.length > 1 ? MULTI.slice() : [], ids: [] };
   ev.preventDefault();
-  requestAnimationFrame(lassoScroll);
+  requestAnimationFrame(edgeScroll);
 }
 function lassoPaint() {
   const c = $("#chart").getBoundingClientRect();
@@ -1332,22 +1413,23 @@ function lassoPaint() {
   });
 }
 /* 端まで引いたら表を自動で送る */
-function lassoScroll() {
-  if (!drag || drag.mode !== "lasso") return;
+function edgeScroll() {
+  const paint = drag && { lasso:lassoPaint, cols:colsPaint, row:rowPaint }[drag.mode];
+  if (!paint) return;
   if (drag.maxMove >= 8) {
     const st = $("#stage"), r = st.getBoundingClientRect(), M = 28, V = 9;
     const l = st.scrollLeft, t = st.scrollTop;
-    if (drag.cx > r.right - M) st.scrollLeft += V; else if (drag.cx < r.left + M) st.scrollLeft -= V;
-    if (drag.cy > r.bottom - M) st.scrollTop += V; else if (drag.cy < r.top + M) st.scrollTop -= V;
-    if (st.scrollLeft !== l || st.scrollTop !== t) lassoPaint();
+    if (drag.mode !== "row") { if (drag.cx > r.right - M) st.scrollLeft += V; else if (drag.cx < r.left + M) st.scrollLeft -= V; }
+    if (drag.mode !== "cols") if (drag.cy > r.bottom - M) st.scrollTop += V; else if (drag.cy < r.top + M) st.scrollTop -= V;
+    if (st.scrollLeft !== l || st.scrollTop !== t) paint();
   }
-  requestAnimationFrame(lassoScroll);
+  requestAnimationFrame(edgeScroll);
 }
 function endLasso() {
   const g = drag; drag = null;
   g.ghost.remove();
   if (g.maxMove < 8) {                                  // 動かさずに離した＝タップ
-    if (g.tapId) selectBar(g.tapId, true); else select(null);
+    if (g.tapId) selectBar(g.tapId, true); else { setLasso(false); select(null); }               // 何もない所なら、選択もボタンも解除
     return;
   }
   MULTI = g.base.concat(g.ids.filter(id => g.base.indexOf(id) < 0));
@@ -1357,6 +1439,7 @@ function endLasso() {
 
 function onTrackDown(ev) {
   if (ev.button > 0) return;
+  if (drag) { cancelDrag(); return; }                  // 2本目の指など
   if (ev.shiftKey || LASSO) { startLasso(ev); return; }
   const ri = +ev.currentTarget.dataset.ri;
   if (S.rows[ri].type === "spacer") { selectRow(ri); return; }
@@ -1394,6 +1477,7 @@ function onBarDown(ev) {
   const rect = e.parentElement.getBoundingClientRect();
   const r = e.getBoundingClientRect();
   if (ev.shiftKey) { selectBar(b.id, true); ev.preventDefault(); return; }
+  if (drag) { cancelDrag(); return; }
   if (LASSO && !isSelBar(b.id)) { startLasso(ev, b.id); return; }
   if (!isSelBar(b.id)) selectBar(b.id);
   else { sel = { kind:"bar", id:b.id }; render(); refreshInsp(); }
@@ -1416,6 +1500,7 @@ function onNoteDown(ev) {
   const e = ev.currentTarget;
   const n = S.notes.find(x => x.id === e.dataset.id);
   if (!n) return;
+  if (drag) { cancelDrag(); return; }
   drag = { mode:"note", note:n, x0:ev.clientX, y0:ev.clientY, nx:n.x, ny:n.y, moved:false };
   selectNote(n.id);
   ev.preventDefault();
@@ -1429,9 +1514,10 @@ function paintGhost() {
 
 document.addEventListener("pointermove", ev => {
   if (!drag) return;
-  if (drag.mode === "lasso") {
+  if (drag.mode === "lasso" || drag.mode === "cols" || drag.mode === "row") {
     drag.maxMove = Math.max(drag.maxMove, Math.abs(ev.clientX - drag.px0), Math.abs(ev.clientY - drag.py0));
-    drag.cx = ev.clientX; drag.cy = ev.clientY; lassoPaint(); return;
+    drag.cx = ev.clientX; drag.cy = ev.clientY;
+    ({ lasso:lassoPaint, cols:colsPaint, row:rowPaint })[drag.mode](); return;
   }
   if (drag.mode === "create") {
     drag.maxMove = Math.max(drag.maxMove, Math.abs(ev.clientX - drag.px0), Math.abs(ev.clientY - drag.py0));
@@ -1484,10 +1570,12 @@ document.addEventListener("pointermove", ev => {
   renderSoon();          // 1フレームに1回だけ描き直す（ドラッグのカクつき対策）
 });
 
-document.addEventListener("pointercancel", () => { if (drag && drag.ghost && drag.ghost.parentNode) drag.ghost.remove(); drag = null; render(); });
+document.addEventListener("pointercancel", () => cancelDrag());
 document.addEventListener("pointerup", () => {
   if (!drag) return;
   if (drag.mode === "lasso") { endLasso(); return; }
+  if (drag.mode === "row") { endRow(); return; }
+  if (drag.mode === "cols") { drag = null; refreshInsp(); return; }
   if (drag.mode === "create") {
     if (drag.ghost.parentNode) drag.ghost.remove();
     const a = Math.min(drag.d0, drag.d1), b = Math.max(drag.d0, drag.d1);
@@ -1583,7 +1671,69 @@ function addBarToRow(rowId, from, to) {
 /* =========================================================
    選択とインスペクタ
    ========================================================= */
-function select(v) { if (!v || v.kind !== "bar") MULTI = []; sel = v; render(); refreshInsp(); }
+function select(v) {
+  if (!v || v.kind !== "bar") MULTI = [];
+  MCOLS = (v && v.kind === "col") ? [v.i] : [];
+  sel = v; render(); refreshInsp();
+}
+let MCOLS = [];                                  // 選択中の日（複数可・昇順）
+const isSelCol = i => !!sel && sel.kind === "col" && MCOLS.indexOf(i) >= 0;
+function paintCols() {                           // 作り直さずに選択の色だけ付け替える
+  document.querySelectorAll("#head .hcell.num").forEach(c => {
+    const on = isSelCol(+c.dataset.day);
+    c.classList.toggle("sel", on); c.classList.toggle("many", on && MCOLS.length > 1);
+  });
+}
+function setCols(list, anchor) {
+  MULTI = [];
+  document.querySelectorAll("#chart .sel").forEach(e => e.classList.remove("sel"));
+  MCOLS = Array.from(new Set(list)).sort((a, b) => a - b);
+  sel = MCOLS.length ? { kind:"col", i: MCOLS.indexOf(anchor) >= 0 ? anchor : MCOLS[0] } : null;
+  paintCols();
+}
+const span = (a, b) => { const r = []; for (let k = Math.min(a, b); k <= Math.max(a, b); k++) r.push(k); return r; };
+/* 日付を押す：なぞる＝範囲／Shift＝前に選んだ日から範囲／Ctrl（⌘）＝1日ずつ足す・外す */
+function onDayDown(ev, i) {
+  if (ev.button > 0) return;
+  ev.stopPropagation(); ev.preventDefault();
+  cancelDrag();
+  const ae = document.activeElement; if (ae && ae !== document.body && ae.blur) ae.blur();
+  const cur = sel && sel.kind === "col" ? MCOLS.slice() : [];
+  if (ev.shiftKey && cur.length) { const a = sel.i; setCols(span(a, i), a); refreshInsp(); return; }
+  if (ev.ctrlKey || ev.metaKey) {
+    setCols(cur.indexOf(i) >= 0 ? cur.filter(k => k !== i) : cur.concat(i), i); refreshInsp(); return;
+  }
+  setCols([i], i);
+  drag = { mode:"cols", d0:i, cx:ev.clientX, cy:ev.clientY, px0:ev.clientX, py0:ev.clientY, maxMove:0 };
+  requestAnimationFrame(edgeScroll);
+}
+function colsPaint() {
+  const t = $("#head .track"); if (!t) return;
+  setCols(span(drag.d0, dayFromRect(t.getBoundingClientRect(), drag.cx)), drag.d0);
+}
+/* 選択だけを外す。表は作り直さない（押した工種の一覧や入力欄をそのまま使えるように） */
+function clearSel() {
+  if (!sel && !MULTI.length) return;
+  const ae = document.activeElement;
+  if (ae && ae.closest && ae.closest("#insp")) ae.blur();       // 入力途中の値を確定させてから閉じる
+  sel = null; MULTI = []; MCOLS = [];
+  document.querySelectorAll("#chart .sel").forEach(e => e.classList.remove("sel", "many"));
+  refreshInsp();
+}
+/* 画面のどこを押しても選択を解除する（編集画面・確認画面の中と、自分で選択を扱う部品は除く） */
+document.addEventListener("pointerdown", ev => {
+  const t = ev.target;
+  if (ev.button > 0 || !t.closest || t.closest("#insp, #modal, #help, #bkup, #busy")) return;
+  if (t.id === "stage") {                                       // スクロールバーを掴んだだけなら何もしない
+    const r = t.getBoundingClientRect();
+    if (ev.clientX - r.left > t.clientWidth || ev.clientY - r.top > t.clientHeight) return;
+  }
+  /* 文字欄に入ったまま表を触ったときは、文字欄から抜ける（続けて押す Ctrl+Z などが表に効くように） */
+  const ae = document.activeElement;
+  if (ae && ae !== t && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && t.closest("#rows .track, .hcell.num, .rgrip")) ae.blur();
+  if (LASSO && !t.closest("#rows .track, #btnLasso")) setLasso(false);
+  if (!t.closest("#rows .track, .note, .hcell.num, .rgrip, #btnLasso")) clearSel();
+}, true);
 function selectBar(id, add) {
   if (add) {                                   // Shift＋クリック＝選択に足す／外す
     const i = MULTI.indexOf(id);
@@ -1618,7 +1768,7 @@ function shiftFrom(i, n) {
     SHIFT_MSG += "（日数を " + S.days + "→" + need + " 日に延ばしました）";
     S.days = need; autoTerm();
   }
-  sel = { kind:"col", i: Math.max(1, Math.min(S.days, i + n)) };   // 続けて押せるよう、選んだ日も一緒に動かす
+  sel = { kind:"col", i: Math.max(1, Math.min(S.days, i + n)) }; MCOLS = [sel.i];   // 続けて押せるよう、選んだ日も一緒に動かす
   syncFields(); histPush(); render(); refreshInsp();
 }
 
@@ -1731,7 +1881,21 @@ function refreshInsp() {
     }, false, "del");
   }
 
-  if (sel.kind === "col") {
+  if (sel.kind === "col" && MCOLS.length > 1) {              // 複数の日をまとめて
+    const f = k => { const d = dateOfDay(k); return d ? (d.getMonth()+1) + "/" + d.getDate() : k + "日目"; };
+    const a = MCOLS[0], z1 = MCOLS[MCOLS.length - 1];
+    h(MCOLS.length + "日分を選択中（" + (z1 - a + 1 === MCOLS.length ? f(a) + "〜" + f(z1)
+      : MCOLS.slice(0, 5).map(f).join("、") + (MCOLS.length > 5 ? " ほか" : "")) + "）");
+    lab("列の色");
+    [["","自動"],["none","塗らない"],["gray","グレー"],["yellow","黄"],["pink","ピンク"],["blue","水色"],["green","緑"]].forEach(([k,t]) => {
+      btn(t, () => { MCOLS.forEach(i => { S.cols[i] = Object.assign({}, S.cols[i], { fill:k }); }); histPush(); render(); refreshInsp(); },
+          MCOLS.every(i => ((S.cols[i] || {}).fill || "") === k));
+    });
+    gap();
+    btn("これらの列をクリア", () => { MCOLS.forEach(i => delete S.cols[i]); histPush(); render(); refreshInsp(); });
+  }
+
+  if (sel.kind === "col" && MCOLS.length <= 1) {
     const i = sel.i, c = S.cols[i] || {};
     const own = () => { S.cols[i] = c; };          // 選んだだけでは記録しない（元に戻すが空振りしないように）
     const d = dateOfDay(i);
@@ -2018,7 +2182,7 @@ function setZoom(nz, cx, cy) {
   /* 2本指の間は再描画せず transform だけ動かす（＝なめらかに無段階で拡縮・移動）。
      指を離した時点で本当の拡大率に作り直す。 */
   function begin(ts) {
-    if (drag) { if (drag.ghost && drag.ghost.parentNode) drag.ghost.remove(); drag = null; }
+    if (drag) cancelDrag();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     const r = st.getBoundingClientRect();
     pin = {
@@ -3089,7 +3253,7 @@ function buildSaveMenu() {
 
   sec("工程表");
   item("新規", "白紙から作り直します", () => $("#btnNew2").click());
-  item("読込（.json）", "保存した編集用データを開きます。画面へドラッグしても読み込めます", () => $("#fileIn").click());
+  item("読込（.json・PDF）", "編集用データか、このソフトで作ったPDFを開きます。画面へのドラッグでも読み込めます", () => $("#fileIn").click());
   item("バックアップ履歴", "3分ごとの自動保存から、前の時点に戻せます", openBackups);
   sep();
   sec("この端末に保存");
@@ -3170,7 +3334,7 @@ $("#fileIn").addEventListener("change", e => {
 function parseSchedule(text) {
   let d = null;
   try { d = JSON.parse(String(text).replace(/^\uFEFF/, "")); } catch (err) {
-    throw new Error("このファイルは読み取れませんでした。\n工程表の保存ファイル（.json）を選んでください。");
+    throw new Error("このファイルは読み取れませんでした。\n工程表の保存ファイル（.json）か、このソフトで作ったPDFを選んでください。");
   }
   if (!d || typeof d !== "object" || !Array.isArray(d.rows) || !Array.isArray(d.bars))
     throw new Error("このファイルは工程表の保存データではないようです。\n読み込みを中止しました。");
@@ -3202,7 +3366,12 @@ async function loadFile(f) {
     let ns;
     try {
       let text;
-      try { text = await new Response(f).text(); } catch (e) { throw new Error("ファイルを開けませんでした。"); }
+      let buf;
+      try { buf = await new Response(f).arrayBuffer(); } catch (e) { throw new Error("ファイルを開けませんでした。"); }
+      if (/\.pdf$/i.test(f.name) || new TextDecoder("latin1").decode(buf.slice(0, 5)) === "%PDF-") {
+        text = scheduleFromPdf(buf);
+        if (text === null) throw new Error("このPDFには編集用データが入っていないため、取り込めません。\n取り込めるのは、v27以降の「PDFを作る」で作ったPDFです。\n（ブラウザの印刷画面から保存したPDFや、別のソフトで保存し直したPDFは取り込めないことがあります）");
+      } else text = new TextDecoder("utf-8").decode(buf);
       ns = parseSchedule(text);
     } catch (err) { alert(err.message + KEEP); return; }
 
@@ -3267,8 +3436,8 @@ async function loadFile(f) {
     if (LOADING || MODAL_CB) return;
     const fs = Array.from(ev.dataTransfer.files || []);
     if (fs.length > 1) { alert("ファイルは1つずつドラッグしてください。\n\nいまの内容はそのままです。"); return; }
-    if (!fs.length || !/\.json$/i.test(fs[0].name)) {
-      alert("読み込めるのは、工程表の編集用データ（.json）だけです。\n\nいまの内容はそのままです。"); return;
+    if (!fs.length || !/\.(json|pdf)$/i.test(fs[0].name)) {
+      alert("読み込めるのは、工程表の編集用データ（.json）と、このソフトで作ったPDFだけです。\n\nいまの内容はそのままです。"); return;
     }
     $("#help").classList.remove("on"); $("#bkup").classList.remove("on");
     loadFile(fs[0]);
@@ -3285,15 +3454,30 @@ $("#btnNew2").addEventListener("click", () => {
    PDFを自前で組み立てる（iPhone/iPadのブラウザ印刷に頼らない）
    画像1枚を1ページに貼った、用紙サイズ指定つきの正式なPDF
    ========================================================= */
-function pdfFromJpegs(pages, wPt, hPt, mgPt) {
+/* PDFの中に編集用データを入れておく目印。表示や印刷には出ない */
+const PDF_MARK = "KOUTEI-EDIT-DATA-V1:";
+function b64FromText(t) {
+  const u = new TextEncoder().encode(t); let b = "";
+  for (let i = 0; i < u.length; i += 8192) b += String.fromCharCode.apply(null, u.subarray(i, i + 8192));
+  return btoa(b);
+}
+/* PDFから編集用データ（jsonの文字列）を取り出す。入っていなければ null */
+function scheduleFromPdf(buf) {
+  const t = new TextDecoder("latin1").decode(buf);
+  const i = t.lastIndexOf(PDF_MARK); if (i < 0) return null;
+  const m = /^[A-Za-z0-9+\/=]+/.exec(t.slice(i + PDF_MARK.length)); if (!m) return null;
+  try { const b = atob(m[0]); return new TextDecoder("utf-8", { fatal:true }).decode(Uint8Array.from(b, c => c.charCodeAt(0))); }
+  catch (e) { return null; }
+}
+function pdfFromJpegs(pages, wPt, hPt, mgPt, editData) {
   const enc = t => { const a = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) a[i] = t.charCodeAt(i) & 255; return a; };
   const parts = []; let pos = 0;
   const add  = u8 => { parts.push(u8); pos += u8.length; };
   const addS = t  => add(enc(t));
-  const N = pages.length, total = 2 + N * 3, off = new Array(total + 1).fill(0);
+  const N = pages.length, total = 2 + N * 3 + (editData ? 1 : 0), off = new Array(total + 1).fill(0);
 
   addS("%PDF-1.4\n%âãÏÓ\n");
-  off[1] = pos; addS("1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n");
+  off[1] = pos; addS("1 0 obj\n<</Type/Catalog/Pages 2 0 R" + (editData ? "/KouteiEditData " + total + " 0 R" : "") + ">>\nendobj\n");
   const kids = []; for (let i = 0; i < N; i++) kids.push((3 + i * 3) + " 0 R");
   off[2] = pos; addS("2 0 obj\n<</Type/Pages/Kids[" + kids.join(" ") + "]/Count " + N + ">>\nendobj\n");
 
@@ -3308,6 +3492,10 @@ function pdfFromJpegs(pages, wPt, hPt, mgPt) {
     off[im] = pos; addS(im + " 0 obj\n<</Type/XObject/Subtype/Image/Width " + p.w + "/Height " + p.h +
       "/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length " + p.data.length + ">>\nstream\n");
     add(p.data); addS("\nendstream\nendobj\n");
+  }
+  if (editData) {
+    const body = PDF_MARK + b64FromText(editData);
+    off[total] = pos; addS(total + " 0 obj\n<</Length " + body.length + ">>\nstream\n" + body + "\nendstream\nendobj\n");
   }
   const xref = pos;
   let x = "xref\n0 " + (total + 1) + "\n0000000000 65535 f \n";
@@ -3325,6 +3513,7 @@ async function doPdf() {
   const ovf = overflowLabels();
   const rows = [["用紙", P.label + "（設定で変更できます）"]];
   if (S.meta.project) rows.push(["現場名", S.meta.project]);
+  rows.push(["あとで編集", "このPDFを画面にドラッグすると開けます"]);
   const pg = pageRanges(P);
   busy(true, "プレビューを作成中…");
   await new Promise(r => setTimeout(r, 20));
@@ -3356,7 +3545,7 @@ async function doPdf() {
       const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.96));
       pages.push({ data: new Uint8Array(await blob.arrayBuffer()), w: cv.width, h: cv.height });
     }
-    const pdf = pdfFromJpegs(pages, pt(P.mm[0]), pt(P.mm[1]), pt(6));
+    const pdf = pdfFromJpegs(pages, pt(P.mm[0]), pt(P.mm[1]), pt(6), JSON.stringify(cleanState()));
     busy(false);
     if (isTouchDevice() && canShareFiles()) await shareFile(pdf, n, "application/pdf");
     else download(pdf, n);
@@ -3496,15 +3685,6 @@ function printSplit(P) {
   }, 30);
 }
 $("#btnPdf").addEventListener("click", doPdf);
-
-/* 余白クリックで選択解除 */
-$("#stage").addEventListener("pointerdown", ev => {
-  if (ev.target.id !== "stage" && ev.target.id !== "sheet") return;
-  // スクロールバーの上を掴んだときは何もしない（掴んだまま画面が動くのを防ぐ）
-  const st = $("#stage"), r = st.getBoundingClientRect();
-  if (ev.clientX - r.left > st.clientWidth || ev.clientY - r.top > st.clientHeight) return;
-  select(null);
-});
 
 /* =========================================================
    起動
